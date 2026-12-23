@@ -106,7 +106,7 @@ export default function CodeBlock({
           {copyBtn}
         </div>
       )}
-      <pre className="code mono overflow-x-auto p-3.5 text-[12.5px] leading-[1.68] text-ink lg:p-4">
+      <pre className="code mono whitespace-pre-wrap break-words p-3.5 text-[12.5px] leading-[1.68] text-ink lg:p-4">
         <code>{highlight(code, lang)}</code>
       </pre>
       {note ? (

@@ -197,6 +197,9 @@
 
 pre.code {
   tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .anim-fade-in {

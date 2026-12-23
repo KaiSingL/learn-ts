@@ -59,7 +59,7 @@ export default function Tsconfig() {
         />
       </div>
 
-      <div className="mb-5 flex gap-1.5 overflow-x-auto pb-1">
+      <div className="mb-5 flex flex-wrap gap-1.5 pb-1">
         {TSCONFIG_CATEGORIES.map(function (item) {
           const active = category === item;
           return (
