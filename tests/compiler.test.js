@@ -4,6 +4,9 @@ import { CHALLENGE_HARNESS, CHALLENGES } from "../src/data/challenges.js";
 import { LESSONS } from "../src/data/lessons.js";
 import { RECOMMENDED_TSCONFIG } from "../src/data/tsconfig.js";
 import { HERO_SNIPPET } from "../src/components/Overview.jsx";
+import { EXERCISES } from "../src/data/exercises.js";
+import { MYSTERIES } from "../src/data/mysteries.js";
+import { USAGE_PREVIEWS } from "../src/data/usagePreviews.js";
 
 const COMPILER_OPTIONS = {
   strict: true,
@@ -68,6 +71,10 @@ function collectValidSamples() {
     const lesson = LESSONS[i];
     const id = String(lesson.id).padStart(2, "0");
     map.set(`/virtual/lesson-${id}-hero.ts`, lesson.hero);
+    map.set(`/virtual/lesson-${id}-mystery.ts`, MYSTERIES[lesson.id].code);
+    map.set(`/virtual/lesson-${id}-usage.ts`, USAGE_PREVIEWS[lesson.id].code);
+    map.set(`/virtual/lesson-${id}-exercise-starter.ts`, EXERCISES[lesson.id].starter);
+    map.set(`/virtual/lesson-${id}-exercise-solution.ts`, EXERCISES[lesson.id].solution);
     for (let s = 0; s < lesson.sections.length; s += 1) {
       const sec = lesson.sections[s];
       if (sec.code) {

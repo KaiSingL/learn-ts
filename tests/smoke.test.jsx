@@ -39,8 +39,12 @@ describe("app smoke tests", function () {
         onNavigate={function () {}}
       />
     );
-    expect(lessonHtml).toContain("assertNever");
-    expect(lessonHtml).toContain("TS2345");
+    expect(lessonHtml).toContain("Discriminated unions and state machines");
+    expect(lessonHtml).toContain("Mystery first: predict before you read");
+    expect(lessonHtml).toContain("Step 1 of");
+    expect(lessonHtml).toContain("Next: Usage first");
+    expect(lessonHtml).not.toContain("Types are erased");
+    expect(lessonHtml).not.toContain("Section 01");
 
     const challengeHtml = renderToStaticMarkup(<Challenges />);
     expect(challengeHtml).toContain("Type-level puzzles");

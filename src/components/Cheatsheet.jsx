@@ -84,7 +84,7 @@ export default function Cheatsheet() {
             return (
               <div
                 key={row.syntax + index}
-                className="grid grid-cols-[1.15fr_1.45fr_1.15fr_64px] items-start gap-3 px-4 py-3 text-[13px] leading-[1.55] transition-colors hover:bg-card2/60"
+                className="grid grid-cols-[1.15fr_1.45fr_1.15fr_64px] items-start gap-3 px-4 py-3 text-[13px] leading-[1.75] transition-colors hover:bg-card2/60"
               >
                 <div className="mono break-words text-[12px] text-accent">{row.syntax}</div>
                 <div className="text-ink/85">
@@ -132,7 +132,7 @@ export default function Cheatsheet() {
               <div className="mono break-words text-[13px] font-medium text-accent">
                 {row.syntax}
               </div>
-              <p className="mt-2 text-[13px] leading-[1.6] text-ink/85">
+              <p className="mt-2 text-[13px] leading-[1.75] text-ink/85">
                 <Prose text={row.meaning} />
               </p>
               <div className="mono mt-2.5 break-words rounded-panel border border-line bg-card2 p-2.5 text-[11.5px] text-good/90">

@@ -27,7 +27,8 @@
   html {
     background: var(--bg);
     color-scheme: dark;
-    scrollbar-color: var(--line) var(--bg);
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
@@ -55,19 +56,11 @@
     color: #ffffff;
   }
 
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--line);
-    border-radius: 4px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: var(--bg);
-  }
+  html:hover, body:hover { scrollbar-color: rgb(113 113 122 / 0.65) transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+  html:hover::-webkit-scrollbar-thumb, body:hover::-webkit-scrollbar-thumb { background: rgb(113 113 122 / 0.65); }
+  ::-webkit-scrollbar-track { background: transparent; }
 
   button,
   input,
@@ -221,3 +214,30 @@ pre.code {
     transform: translateX(-100%);
   }
 }
+
+/* Readable prose by default; components may still set tighter headings. */
+body { line-height: 1.75; }
+p, li { line-height: 1.8; }
+
+/* Keep scrollbars out of every reading surface until the area is used:
+   sidebar, mobile drawer, search results, lesson body, diagram modal,
+   code/diagram overflow and textareas all carry this class or element rule. */
+.scrollbar-auto-hide, textarea {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.scrollbar-auto-hide:hover, .scrollbar-auto-hide:focus-within, .scrollbar-auto-hide:active,
+textarea:hover, textarea:focus, textarea:active {
+  scrollbar-color: rgb(113 113 122 / 0.65) transparent;
+}
+.scrollbar-auto-hide::-webkit-scrollbar, textarea::-webkit-scrollbar { width: 8px; height: 8px; }
+.scrollbar-auto-hide::-webkit-scrollbar-thumb, textarea::-webkit-scrollbar-thumb {
+  border-radius: 999px; background: transparent;
+}
+.scrollbar-auto-hide:hover::-webkit-scrollbar-thumb,
+.scrollbar-auto-hide:focus-within::-webkit-scrollbar-thumb,
+.scrollbar-auto-hide:active::-webkit-scrollbar-thumb,
+textarea:hover::-webkit-scrollbar-thumb, textarea:focus::-webkit-scrollbar-thumb {
+  background: rgb(113 113 122 / 0.65);
+}
+.scrollbar-auto-hide::-webkit-scrollbar-track, textarea::-webkit-scrollbar-track { background: transparent; }

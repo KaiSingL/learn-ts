@@ -9,6 +9,7 @@ import SearchPalette from "./components/SearchPalette.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import Tsconfig from "./components/Tsconfig.jsx";
 import { getLesson } from "./data/lessons.js";
+import { clearLearningLoop } from "./lib/learningLoop.js";
 import { clearQuizStorage, QUIZ_RESET_EVENT } from "./lib/quizStorage.js";
 import { navigate, routeKey, useRoute } from "./lib/router.js";
 import { useProgress } from "./lib/useProgress.js";
@@ -88,6 +89,8 @@ export default function App() {
     progress.reset();
     if (typeof window !== "undefined") {
       clearQuizStorage(window.localStorage);
+      clearLearningLoop(window.localStorage);
+      window.localStorage.removeItem("learnts.lesson-step.v1");
       window.dispatchEvent(new Event(QUIZ_RESET_EVENT));
     }
   }
@@ -115,7 +118,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-ground text-ink antialiased">
+    <div className={"min-h-dvh bg-ground text-ink antialiased" + (route.path === "/lesson" || route.path === "/lessons" ? " h-dvh overflow-hidden" : "")}>
       <button
         type="button"
         onClick={focusMain}
@@ -146,16 +149,17 @@ export default function App() {
         onOpenPalette={function () {
           setPaletteOpen(true);
         }}
+        onResetAll={resetAll}
       />
 
-      <div className="lg:ml-[260px]">
+      <div className={"lg:ml-[260px]" + (route.path === "/lesson" || route.path === "/lessons" ? " h-[calc(100dvh-3.5rem)] lg:h-dvh" : "")}>
         <main
           id="main"
           tabIndex={-1}
-          className="main-gutter mx-auto max-w-[860px] py-8 focus:outline-none lg:py-12"
+          className={"mx-auto h-full max-w-[860px] focus:outline-none " + (route.path === "/lesson" || route.path === "/lessons" ? "px-0 py-3 sm:px-4 sm:py-6 lg:px-10 lg:py-12" : "main-gutter py-8 lg:py-12")}
         >
           {page()}
-          <Footer />
+          {route.path === "/" ? <Footer /> : null}
         </main>
       </div>
 

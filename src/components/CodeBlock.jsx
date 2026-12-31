@@ -52,7 +52,7 @@ export default function CodeBlock({
 
   const isDanger = tone === "danger";
   const borderClass = isDanger ? "border-danger/45" : "border-line";
-  const headerClass = isDanger ? "border-danger/30 bg-danger/10" : "border-line bg-card";
+  const headerClass = isDanger ? "border-danger/30 bg-card" : "border-transparent bg-card";
 
   const copyBtn = (
     <button
@@ -69,11 +69,11 @@ export default function CodeBlock({
   return (
     <div
       className={
-        "relative overflow-hidden rounded-panel border bg-card2 " + borderClass + " " + className
+        "relative overflow-hidden bg-card " + (isDanger ? "border " + borderClass : "") + " " + className
       }
     >
       {label || badge ? (
-        <div className={"flex items-center justify-between gap-2 border-b px-3.5 py-2 " + headerClass}>
+        <div className={"flex items-center justify-between gap-2 bg-card px-1 py-2 " + headerClass}>
           <div className="flex min-w-0 items-center gap-2">
             {isDanger ? <AlertCircle size={13} className="shrink-0 text-danger" /> : null}
             {label ? (
@@ -106,14 +106,14 @@ export default function CodeBlock({
           {copyBtn}
         </div>
       )}
-      <pre className="code mono whitespace-pre-wrap break-words p-3.5 text-[12.5px] leading-[1.68] text-ink lg:p-4">
+      <pre className="code mono scrollbar-auto-hide whitespace-pre-wrap break-words bg-card p-1 text-[12.5px] leading-[1.75] text-ink sm:p-2">
         <code>{highlight(code, lang)}</code>
       </pre>
       {note ? (
         <div
           className={
-            "border-t px-3.5 py-2 text-[12px] leading-[1.55] " +
-            (isDanger ? "border-danger/25 bg-danger/5 text-ink/85" : "border-line bg-card/50 text-muted")
+            "border-t px-3.5 py-2 text-[12px] leading-[1.75] " +
+            (isDanger ? "border-danger/25 bg-card text-ink/85" : "border-line bg-card text-muted")
           }
         >
           {note}

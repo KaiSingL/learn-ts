@@ -96,7 +96,7 @@ export default function Tsconfig() {
             return (
               <div
                 key={row.flag}
-                className="grid grid-cols-[1.1fr_1.65fr_0.75fr_1.2fr_64px] items-start gap-3 px-4 py-3.5 text-[13px] leading-[1.58] transition-colors hover:bg-card2/60"
+                className="grid grid-cols-[1.1fr_1.65fr_0.75fr_1.2fr_64px] items-start gap-3 px-4 py-3.5 text-[13px] leading-[1.75] transition-colors hover:bg-card2/60"
               >
                 <div>
                   <a
@@ -169,10 +169,10 @@ export default function Tsconfig() {
               <div className="mono mt-1 text-[11px] text-faint">
                 Default: {row.defaultVal} / Recommended: {row.recommended}
               </div>
-              <p className="mt-2 text-[13px] leading-[1.6] text-ink/90">
+              <p className="mt-2 text-[13px] leading-[1.75] text-ink/90">
                 <Prose text={row.catches} />
               </p>
-              <p className="mt-2 rounded-panel border border-line bg-card2 p-2.5 text-[12px] leading-[1.55] text-muted">
+              <p className="mt-2 rounded-panel border border-line bg-card2 p-2.5 text-[12px] leading-[1.75] text-muted">
                 <Prose text={row.cost} />
               </p>
             </div>

@@ -14,17 +14,21 @@ Working guide for maintaining and extending the Learn TS course site.
   - `tsconfig.js`: `TSCONFIG_FLAGS`, categories, filter helper, and `RECOMMENDED_TSCONFIG`.
   - `cheatsheet.js`: syntax reference rows linked back to lessons.
   - `nav.js`: sidebar and mobile navigation groups.
+  - `mysteries.js`, `usagePreviews.js`, `exercises.js`, `inlineChecks.js`, `diagrams.js`: per-lesson learning-loop content. Mystery, usage, and exercise code is compiler-gated.
 - `src/lib/`:
   - `router.js`: hash router (`#/`, `#/lessons`, `#/lesson/:id`, `#/challenges`, `#/tsconfig`, `#/cheatsheet`).
   - `progress.js` & `useProgress.js`: localStorage lesson completion state (`learnts.progress.v1`).
   - `quizStorage.js`: localStorage persistence for quiz answers (`learnts.quiz.v1`).
   - `prose.jsx`: renders inline backtick code spans inside prose strings.
+  - `learningLoop.js`: saved models and spaced review queue (`learnts.learning-loop.v1`, 1/3/7/14/30 days).
+  - `quizShuffle.js`: deterministic quiz choice shuffling.
   - `highlight.jsx`: lightweight TypeScript and JSON syntax highlighter.
-- `src/components/`: `Overview`, `Lessons`, `LessonCard`, `Challenges`, `Tsconfig`, `Cheatsheet`, `SearchPalette`, `Sidebar`, `MobileNav`, `CodeBlock`, `Quiz`, `Kbd`, `PageHeader`, `TsBadge`, `Footer`.
+- `src/components/`: `Overview`, `Lessons`, `LessonCard`, `Challenges`, `Tsconfig`, `Cheatsheet`, `SearchPalette`, `Sidebar`, `MobileNav`, `CodeBlock`, `Quiz`, `Kbd`, `PageHeader`, `TsBadge`, `Footer`, `LearningLoop`, `TypeDiagram`.
 - `tests/`:
   - `compiler.test.js`: the real `tsc` compiler gate.
   - `content.test.js`: checks 14 lessons, 8 challenges, tsconfig/cheatsheet shape, valid quiz indices, handbook URLs, and absence of em dashes.
   - `smoke.test.jsx`: server-renders `App` and all pages, checks router/progress helpers, and verifies `dist/index.html` when built.
+  - `learningLoop.test.js`: mystery/usage/exercise/diagram/inline-check coverage, spaced review ladder, deterministic shuffle, Pele portal diagram, and auto-hide scrollbars in every scrollable area.
 
 ## The compiler gate rule (non-negotiable)
 
@@ -46,3 +50,14 @@ Working guide for maintaining and extending the Learn TS course site.
 1. Edit `src/data/lessonsPart1.js` or `src/data/lessonsPart2.js` with `id`, `title`, `tagline`, `source`, `hero`, `sections` (`{ heading, body, code?, badCode? }`), `quiz`, and `checklist`.
 2. Update `src/data/cheatsheet.js`, `src/data/tsconfig.js`, or `src/data/challenges.js` if new syntax or flags are introduced, and update `tests/content.test.js` if counts change.
 3. Run `bun run build && bun test` and confirm zero diagnostics and all tests green before committing.
+
+## Learning loop and layout rules
+
+- One lesson per page: sidebar and mobile menu switch lessons. Inside a lesson, show one focused step at a time in this order: Mystery, Usage first, one Concept per section (with its inline check and diagram when present), Exercise, Rules, Check, My model.
+- Keep the lesson title, segmented step progress, step content scroll area, and Back/Next navigation inside a fixed viewport. Only the step content scrolls. Footer appears on the home page only.
+- Usage first means everyday TypeScript the learner will meet, not implementation detail. Mystery, usage, exercise starter, and exercise solution samples are compiler-gated like lesson samples.
+- Wrong answers and saved models schedule spaced review at 1, 3, 7, 14, and 30 days. Overview surfaces due review as the next two minutes. Reset clears progress, quiz answers, models, reviews, and saved lesson steps.
+- Quiz choices shuffle deterministically per question. Stored picks use a shuffled storage namespace so old unshuffled picks do not point at the wrong choice.
+- Every diagram is Mermaid source in `src/data/diagrams.js`, rendered by Pele from CDN with the Mermaid source as fallback. Enlarged diagrams use a body portal, stay centered, and support zoom buttons, keyboard zoom, Escape, and wheel zoom. Do not hand-draw diagram boxes in JSX.
+- Hide scrollbars when idle in every scrollable area, including sidebar, mobile drawer, search results, lesson body, diagram areas, code overflow, and textareas. Reveal on hover, focus within, or active use.
+- Flatten nested lesson blocks to the same card background, keep text selection continuous across inline code, wrap long quiz choices, and use full mobile width for the lesson card.

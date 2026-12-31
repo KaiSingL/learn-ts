@@ -7,6 +7,8 @@ import { countDone } from "../lib/progress.js";
 import { Prose } from "../lib/prose.jsx";
 import { navigate } from "../lib/router.js";
 import CodeBlock from "./CodeBlock.jsx";
+import { ReviewQueue } from "./LearningLoop.jsx";
+import { dueReviews, readLearningLoop } from "../lib/learningLoop.js";
 import { ProgressBar } from "./PageHeader.jsx";
 
 export const HERO_SNIPPET = `type Result<T, E = string> =
@@ -45,6 +47,7 @@ export default function Overview({ progress }) {
     return lesson.id;
   });
   const done = countDone(progress.completed, ids);
+  const dueCount = typeof window === "undefined" ? 0 : dueReviews(readLearningLoop(window.localStorage)).length;
   const next = (function () {
     for (let i = 0; i < LESSONS.length; i += 1) {
       if (!progress.isDone(LESSONS[i].id)) return LESSONS[i];
@@ -67,7 +70,7 @@ export default function Overview({ progress }) {
           TypeScript Without the Any
         </p>
 
-        <p className="mt-5 max-w-[60ch] text-[15.5px] leading-[1.72] text-ink/90">
+        <p className="mt-5 max-w-[60ch] text-[15.5px] leading-[1.85] text-ink/90">
           <Prose text="TypeScript is a static type checker that models JavaScript values and erases every type annotation before your code runs. Understand how inference, narrowing, structural shapes, and generics work together instead of fighting compiler errors. No `any`, and no `as` casts unless the lesson is specifically about when one is earned." />
         </p>
 
@@ -78,7 +81,7 @@ export default function Overview({ progress }) {
         >
           <div className="flex flex-wrap items-start gap-3">
             <ShieldCheck size={17} className="mt-0.5 shrink-0 text-accent" />
-            <div className="min-w-0 flex-1 space-y-1 text-[13px] leading-[1.6]">
+            <div className="min-w-0 flex-1 space-y-1 text-[13px] leading-[1.75]">
               <p className="font-semibold text-white">
                 Real compiler gate: every snippet is checked by tsc.
               </p>
@@ -124,24 +127,33 @@ export default function Overview({ progress }) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                {done === 0
-                  ? "Start at lesson 01"
-                  : done === LESSONS.length
-                    ? "All lessons marked complete"
-                    : "Continue reading"}
+                {dueCount > 0
+                  ? "Your next two minutes"
+                  : done === 0
+                    ? "Start at lesson 01"
+                    : done === LESSONS.length
+                      ? "All lessons marked complete"
+                      : "Continue reading"}
               </div>
               <div className="mt-1 truncate text-[14px] font-semibold text-white">
-                {String(next.id).padStart(2, "0")}. {next.title}
+                {dueCount > 0
+                  ? "Retrieve " + dueCount + (dueCount === 1 ? " memory" : " memories") + " before rereading."
+                  : String(next.id).padStart(2, "0") + ". " + next.title + ": mystery first, predict, then read."}
               </div>
             </div>
             <button
               type="button"
               onClick={function () {
-                navigate("/lesson/" + next.id);
+                if (dueCount > 0) {
+                  const queue = document.getElementById("review-queue");
+                  if (queue) queue.scrollIntoView({ behavior: "smooth", block: "start" });
+                } else {
+                  navigate("/lesson/" + next.id);
+                }
               }}
               className="btn btn-brand h-9 shrink-0 px-4"
             >
-              <span>{done === 0 ? "Start course" : "Continue"}</span>
+              <span>{dueCount > 0 ? "Review now" : done === 0 ? "Start course" : "Continue"}</span>
               <ArrowRight size={13} />
             </button>
           </div>
@@ -153,6 +165,8 @@ export default function Overview({ progress }) {
           </div>
         </div>
       </section>
+
+      <ReviewQueue />
 
       <section className="space-y-5 border-b border-line pb-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -185,7 +199,7 @@ export default function Overview({ progress }) {
                   <div className="mono text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
                     {item.label}
                   </div>
-                  <p className="mt-1 text-[13.5px] leading-[1.6] text-ink/85">
+                  <p className="mt-1 text-[13.5px] leading-[1.75] text-ink/85">
                     <Prose text={item.text} />
                   </p>
                 </li>
@@ -199,7 +213,7 @@ export default function Overview({ progress }) {
               badge="tsc clean"
               code={HERO_SNIPPET}
             />
-            <div className="flex items-start gap-2.5 rounded-panel border border-line bg-card p-4 text-[13px] leading-[1.6] text-muted">
+            <div className="flex items-start gap-2.5 rounded-panel border border-line bg-card p-4 text-[13px] leading-[1.75] text-muted">
               <Terminal size={15} className="mt-0.5 shrink-0 text-accent" />
               <div>
                 <p>
@@ -280,7 +294,7 @@ export default function Overview({ progress }) {
                   <span className="block truncate text-[14px] font-semibold text-white">
                     {lesson.title}
                   </span>
-                  <span className="mt-1 block line-clamp-2 text-[12.5px] leading-[1.5] text-muted">
+                  <span className="mt-1 block line-clamp-2 text-[12.5px] leading-[1.65] text-muted">
                     {lesson.tagline}
                   </span>
                 </span>

@@ -84,7 +84,7 @@ function ChallengeCard({ challenge, index }) {
         </div>
 
         {showHint ? (
-          <div className="rounded-panel border border-brand/40 bg-brand/10 px-3.5 py-2.5 text-[13px] leading-[1.6] text-ink/90">
+          <div className="rounded-panel border border-brand/40 bg-brand/10 px-3.5 py-2.5 text-[13px] leading-[1.75] text-ink/90">
             <Prose text={challenge.hint} />
           </div>
         ) : null}

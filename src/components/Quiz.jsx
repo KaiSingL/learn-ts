@@ -1,13 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { QUIZ_RESET_EVENT, readQuizStorage, writeQuizStorage } from "../lib/quizStorage.js";
 import { Prose } from "../lib/prose.jsx";
+import { shuffleQuizItems } from "../lib/quizShuffle.js";
+import CodeBlock from "./CodeBlock.jsx";
 
-export default function Quiz({ items, id, label = "Check your model" }) {
+export default function Quiz({ items: sourceItems, id, label = "Check your model", onAnswer }) {
+  const items = useMemo(
+    function () {
+      return shuffleQuizItems(sourceItems, (id || label) + "");
+    },
+    [sourceItems, id, label]
+  );
+  // Shuffled positions get a new storage namespace, so picks saved against
+  // the old unshuffled order are migrated away instead of pointing at the
+  // wrong choice.
+  const storageId = id ? id + "-shuffled-v1" : id;
   const [picked, setPicked] = useState(function () {
     if (!id || typeof window === "undefined") return {};
     const stored = readQuizStorage(window.localStorage);
-    return stored[id] || {};
+    return stored[storageId] || {};
   });
 
   useEffect(
@@ -15,14 +27,14 @@ export default function Quiz({ items, id, label = "Check your model" }) {
       if (!id || typeof window === "undefined") return undefined;
       function reread() {
         const stored = readQuizStorage(window.localStorage);
-        setPicked(stored[id] || {});
+        setPicked(stored[storageId] || {});
       }
       window.addEventListener(QUIZ_RESET_EVENT, reread);
       return function () {
         window.removeEventListener(QUIZ_RESET_EVENT, reread);
       };
     },
-    [id]
+    [storageId]
   );
 
   function writeThrough(next) {
@@ -30,9 +42,9 @@ export default function Quiz({ items, id, label = "Check your model" }) {
     if (!id || typeof window === "undefined") return;
     const all = readQuizStorage(window.localStorage);
     if (Object.keys(next).length === 0) {
-      delete all[id];
+      delete all[storageId];
     } else {
-      all[id] = next;
+      all[storageId] = next;
     }
     writeQuizStorage(window.localStorage, all);
   }
@@ -42,6 +54,7 @@ export default function Quiz({ items, id, label = "Check your model" }) {
     const next = Object.assign({}, picked);
     next[questionIndex] = choiceIndex;
     writeThrough(next);
+    if (onAnswer) onAnswer(items[questionIndex], choiceIndex === items[questionIndex].answer, questionIndex);
   }
 
   function reset() {
@@ -55,7 +68,7 @@ export default function Quiz({ items, id, label = "Check your model" }) {
   }
 
   return (
-    <div className="rounded-panel border border-line bg-card p-4 lg:p-5">
+    <div className="bg-card p-1 sm:p-2">
       <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-3">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-brand" />
@@ -77,12 +90,13 @@ export default function Quiz({ items, id, label = "Check your model" }) {
 
           return (
             <div key={qIndex} role="group" aria-label={"Question " + (qIndex + 1)}>
-              <p className="text-[14px] leading-[1.6] text-ink">
+              <p className="text-[14px] leading-[1.8] text-ink [overflow-wrap:anywhere]">
                 <span className="mono mr-2 text-[12px] text-accent">
                   {String(qIndex + 1).padStart(2, "0")}.
                 </span>
                 <Prose text={item.q} />
               </p>
+              {item.code ? <CodeBlock code={item.code} label="Predict this" badge="tsc clean" className="mt-3" /> : null}
 
               <div className="mt-2.5 space-y-2">
                 {item.choices.map(function (choice, cIndex) {
@@ -108,14 +122,14 @@ export default function Quiz({ items, id, label = "Check your model" }) {
                         choose(qIndex, cIndex);
                       }}
                       className={
-                        "flex w-full items-start gap-2.5 rounded-panel border px-3 py-2 text-left text-[13px] leading-[1.55] transition-colors disabled:cursor-default " +
+                        "flex w-full items-start gap-2.5 rounded-panel border px-3 py-2 text-left text-[13px] leading-[1.7] transition-colors [overflow-wrap:anywhere] disabled:cursor-default " +
                         tone
                       }
                     >
                       <span className="mono mt-0.5 text-[10.5px] opacity-75">
                         {String.fromCharCode(65 + cIndex)}
                       </span>
-                      <span className="min-w-0 flex-1">
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <Prose text={choice} />
                       </span>
                       {revealed && isAnswer ? (
@@ -128,8 +142,9 @@ export default function Quiz({ items, id, label = "Check your model" }) {
 
               {revealed ? (
                 <p
+                  aria-live="polite"
                   className={
-                    "mt-2.5 text-[12.5px] leading-[1.6] " +
+                    "mt-2.5 text-[12.5px] leading-[1.75] [overflow-wrap:anywhere] " +
                     (correct ? "text-good" : "text-danger")
                   }
                 >

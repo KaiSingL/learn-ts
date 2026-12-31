@@ -8,7 +8,7 @@ import { navigate } from "../lib/router.js";
 import { Kbd } from "./Kbd.jsx";
 import { ProgressBar } from "./PageHeader.jsx";
 
-export default function MobileNav({ open, onOpen, onClose, route, progress, onOpenPalette }) {
+export default function MobileNav({ open, onOpen, onClose, route, progress, onOpenPalette, onResetAll }) {
   useEffect(
     function () {
       if (!open || typeof document === "undefined") return undefined;
@@ -81,7 +81,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
             onClick={onClose}
           />
           <div
-            className="anim-slide-in-left relative flex h-full w-[min(320px,88vw)] flex-col overflow-y-auto border-r border-line bg-ground pb-10"
+            className="anim-slide-in-left scrollbar-auto-hide relative flex h-full w-[min(320px,88vw)] flex-col overflow-y-auto border-r border-line bg-ground pb-10"
             style={{ paddingTop: "var(--safe-top)" }}
           >
             <div className="flex h-14 items-center justify-between border-b border-line px-4">
@@ -184,6 +184,11 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
                   </span>
                 </div>
                 <ProgressBar value={done} total={LESSONS.length} label="Lessons completed" />
+                {onResetAll ? (
+                  <button type="button" onClick={function () { onResetAll(); onClose(); }} className="mono mt-3 text-[10px] uppercase tracking-wider text-muted transition-colors hover:text-danger">
+                    Reset all progress
+                  </button>
+                ) : null}
               </div>
             </nav>
           </div>
