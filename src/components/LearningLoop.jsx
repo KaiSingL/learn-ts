@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getMystery } from "../data/mysteries.js";
 import {
   LEARNING_LOOP_EVENT,
@@ -59,14 +59,31 @@ export function MysteryPrediction({ lesson }) {
   );
 }
 
+// Unsaved model text is a draft, kept per lesson on this device. The
+// step flow unmounts this component on every step switch, and losing a
+// half-written model for peeking at a concept punishes exactly the
+// back-and-forth the flow invites. Saving (or deleting) clears it.
+function modelDraftKey(lessonId) {
+  return "learnts.model-draft." + lessonId + ".v1";
+}
+
 export function MyModel({ lesson }) {
   const [savedText, setSavedText] = useState(function () {
     if (typeof window === "undefined") return "";
     return readLearningLoop(window.localStorage).models[String(lesson.id)] || "";
   });
-  const [text, setText] = useState(savedText);
+  const [text, setText] = useState(function () {
+    if (typeof window === "undefined") return savedText;
+    try {
+      const draft = window.localStorage.getItem(modelDraftKey(lesson.id));
+      if (draft !== null) return draft;
+    } catch (err) {}
+    return savedText;
+  });
   const [status, setStatus] = useState(null);
   const textareaId = useId();
+  const statusRef = useRef(null);
+  const draftRestored = text.trim() !== savedText.trim();
 
   useEffect(
     function () {
@@ -110,7 +127,15 @@ export function MyModel({ lesson }) {
     );
     setSavedText(trimmed);
     setText(trimmed);
+    try {
+      window.localStorage.removeItem(modelDraftKey(lesson.id));
+    } catch (err) {}
     setStatus(deleting ? "Deleted. Its recall review is removed too." : "Saved. Recall tomorrow");
+    // The save button disables itself once unchanged; move focus to the
+    // status instead of letting it drop to the body.
+    requestAnimationFrame(function () {
+      if (statusRef.current) statusRef.current.focus();
+    });
   }
 
   return (
@@ -129,8 +154,16 @@ export function MyModel({ lesson }) {
         id={textareaId}
         value={text}
         onChange={function (event) {
-          setText(event.target.value);
+          const next = event.target.value;
+          setText(next);
           setStatus(null);
+          try {
+            if (next.trim() === savedText.trim()) {
+              window.localStorage.removeItem(modelDraftKey(lesson.id));
+            } else {
+              window.localStorage.setItem(modelDraftKey(lesson.id), next);
+            }
+          } catch (err) {}
         }}
         rows={3}
         placeholder="My model: ..."
@@ -140,8 +173,18 @@ export function MyModel({ lesson }) {
         <button type="button" onClick={save} disabled={unchanged} className="btn h-8 px-3 disabled:opacity-40">
           {deleting ? "Delete saved model" : "Save my model"}
         </button>
-        {status ? <span className="mono text-[10px] text-good">{status}</span> : null}
-        {!status && unchanged && savedText ? (
+        <span
+          ref={statusRef}
+          tabIndex={-1}
+          aria-live="polite"
+          className="mono text-[10px] text-good outline-none"
+        >
+          {status || ""}
+        </span>
+        {!status && draftRestored ? (
+          <span className="mono text-[10px] text-muted">Unsaved draft kept on this device</span>
+        ) : null}
+        {!status && !draftRestored && unchanged && savedText ? (
           <span className="mono text-[10px] text-muted">Saved model unchanged, review not rescheduled</span>
         ) : null}
       </div>
@@ -158,6 +201,13 @@ export function ReviewQueue() {
   const [now, setNow] = useState(function () {
     return Date.now();
   });
+  // Grading removes the focused button (and, for the last item, the
+  // whole queue). Keep the announcement and a focus target alive so
+  // keyboard and screen-reader users are told what happened instead of
+  // being dropped at the top of the page with no explanation.
+  const [announcement, setAnnouncement] = useState("");
+  const headingRef = useRef(null);
+  const answerRefs = useRef({});
 
   useEffect(function () {
     function reread() {
@@ -187,7 +237,13 @@ export function ReviewQueue() {
   }, []);
 
   const due = dueReviews(state, now);
-  if (due.length === 0) return null;
+  if (due.length === 0 && !announcement) return null;
+
+  function focusHeading() {
+    requestAnimationFrame(function () {
+      if (headingRef.current) headingRef.current.focus();
+    });
+  }
 
   function grade(review, remembered) {
     // Grade from the latest stored state, not a render closure, so rapid
@@ -201,6 +257,12 @@ export function ReviewQueue() {
       delete copy[review.id];
       return copy;
     });
+    setAnnouncement(
+      remembered
+        ? "Got it. That memory returns after a longer gap."
+        : "Again tomorrow. That memory returns tomorrow."
+    );
+    focusHeading();
   }
 
   return (
@@ -208,12 +270,22 @@ export function ReviewQueue() {
       <div className="mono mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">
         Review queue: retrieve before you reread
       </div>
-      <h2 className="text-[20px] font-bold tracking-[-0.02em]">
-        {due.length} {due.length === 1 ? "memory" : "memories"} due
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-[20px] font-bold tracking-[-0.02em] outline-none"
+      >
+        {due.length === 0
+          ? "Review done for now"
+          : due.length + " " + (due.length === 1 ? "memory" : "memories") + " due"}
       </h2>
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <p className="mt-1 max-w-[62ch] text-[13px] leading-[1.7] text-muted">
-        Answer from memory first, then reveal. “Got it” stretches the next gap; “Again” brings it
-        back tomorrow.
+        {due.length === 0
+          ? announcement || "Nothing is due right now."
+          : "Answer from memory first, then reveal. \u201cGot it\u201d stretches the next gap; \u201cAgain\u201d brings it back tomorrow."}
       </p>
       <div className="mt-4 space-y-3">
         {due.slice(0, 5).map(function (review) {
@@ -226,7 +298,14 @@ export function ReviewQueue() {
               <p className="mt-1.5 text-[13.5px] leading-[1.75] text-ink"><Prose text={review.prompt} /></p>
               {isRevealed ? (
                 <>
-                  <p className="mt-3 border-t border-line pt-3 text-[12.5px] leading-[1.75] text-ink/85">
+                  <p
+                    ref={function (element) {
+                      answerRefs.current[review.id] = element;
+                    }}
+                    tabIndex={-1}
+                    aria-live="polite"
+                    className="mt-3 border-t border-line pt-3 text-[12.5px] leading-[1.75] text-ink/85 outline-none"
+                  >
                     <Prose text={review.answer} />
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -257,9 +336,16 @@ export function ReviewQueue() {
               ) : (
                 <button
                   type="button"
+                  aria-expanded={false}
                   onClick={function () {
                     setRevealed(function (current) {
                       return { ...current, [review.id]: true };
+                    });
+                    // The Reveal button unmounts; land focus on the
+                    // answer it revealed.
+                    requestAnimationFrame(function () {
+                      const answer = answerRefs.current[review.id];
+                      if (answer) answer.focus();
                     });
                   }}
                   className="btn mt-3 h-8 px-3"

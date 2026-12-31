@@ -97,6 +97,8 @@ export default function SearchPalette({ open, onClose, onNavigate }) {
   const inputRef = useRef(null);
   const dialogRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const index = useMemo(buildIndex, []);
 
   useEffect(
@@ -109,6 +111,13 @@ export default function SearchPalette({ open, onClose, onNavigate }) {
         if (inputRef.current) inputRef.current.focus();
       }, 10);
       function onKeyDown(event) {
+        // Escape anywhere in the palette closes it, including after
+        // tabbing to a result; it must not depend on input focus.
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onCloseRef.current();
+          return;
+        }
         trapTabKey(event, dialogRef.current);
       }
       window.addEventListener("keydown", onKeyDown);

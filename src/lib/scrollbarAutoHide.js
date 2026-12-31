@@ -1,7 +1,10 @@
 // Scrollbars stay out of the reading surface while idle and appear only
-// for the area actually being scrolled. Hovering the window must not reveal
-// the root scrollbar: the root bar appears on active wheel, touch, keyboard
-// or scroll input, then hides again after a short idle timeout. Nested
+// for the area actually being scrolled. Hovering the window must not
+// reveal the root scrollbar, and neither must wheel, touch or scroll
+// keys aimed at a fixed lesson page or a nested area: the root bar
+// appears only when the root itself actually scrolls, or when input
+// targets the page outside any nested scroller and the root is
+// scrollable at all. It hides again after a short idle timeout. Nested
 // areas also reveal on hover and focus-within through CSS.
 export const SCROLLBAR_IDLE_MS = 900;
 
@@ -37,49 +40,70 @@ function closestScroller(node) {
   return node.closest(".scrollbar-auto-hide, textarea");
 }
 
+export function rootIsScrollable(doc) {
+  const root = doc && doc.documentElement;
+  if (!root) return false;
+  return root.scrollHeight > root.clientHeight + 1;
+}
+
 export function installScrollbarAutoHide(doc = document, win = window) {
   if (!doc || !win || typeof doc.addEventListener !== "function") return function () {};
   const root = doc.documentElement;
 
-  function revealForEvent(event, fallbackToRoot) {
-    const target = event.target;
-    if (target === doc || target === root || target === doc.body) {
-      revealScrollbar(root);
-      return;
-    }
-    const scroller = closestScroller(target);
-    if (scroller) revealScrollbar(scroller);
-    else if (fallbackToRoot) revealScrollbar(root);
+  function isRootTarget(target) {
+    return target === doc || target === root || target === doc.body;
   }
 
   function onScroll(event) {
-    revealForEvent(event, false);
+    // A scroll event names the area that actually scrolled. Only a root
+    // scroll reveals the root bar; a nested scroll reveals that area.
+    if (isRootTarget(event.target)) {
+      revealScrollbar(root);
+      return;
+    }
+    const scroller = closestScroller(event.target);
+    if (scroller) revealScrollbar(scroller);
   }
-  function onWheel(event) {
-    revealForEvent(event, true);
+
+  function onWheelOrTouch(event) {
+    const scroller = closestScroller(event.target);
+    if (scroller) {
+      // Input inside a nested area belongs to that area. If it chains
+      // to the root at the boundary, the root scroll event reveals the
+      // root bar then, when the root is really moving.
+      revealScrollbar(scroller);
+      return;
+    }
+    // Outside any nested scroller the page itself is the target, but
+    // only reveal the root bar when the root can scroll at all. On the
+    // fixed-height lesson page it cannot, and flashing its bar there
+    // was the defect.
+    if (rootIsScrollable(doc)) revealScrollbar(root);
   }
-  function onTouch(event) {
-    revealForEvent(event, true);
-  }
+
   function onKeyDown(event) {
     if (!SCROLL_KEYS.has(event.key)) return;
     const scroller = closestScroller(event.target) || closestScroller(doc.activeElement);
-    revealScrollbar(scroller || root);
+    if (scroller) {
+      revealScrollbar(scroller);
+      return;
+    }
+    if (rootIsScrollable(doc)) revealScrollbar(root);
   }
 
   // Scroll does not bubble, so capture it at the document to catch every
   // nested scroller as well as the root.
   doc.addEventListener("scroll", onScroll, { capture: true, passive: true });
-  doc.addEventListener("wheel", onWheel, { capture: true, passive: true });
-  doc.addEventListener("touchstart", onTouch, { capture: true, passive: true });
-  doc.addEventListener("touchmove", onTouch, { capture: true, passive: true });
+  doc.addEventListener("wheel", onWheelOrTouch, { capture: true, passive: true });
+  doc.addEventListener("touchstart", onWheelOrTouch, { capture: true, passive: true });
+  doc.addEventListener("touchmove", onWheelOrTouch, { capture: true, passive: true });
   win.addEventListener("keydown", onKeyDown, true);
 
   return function uninstall() {
     doc.removeEventListener("scroll", onScroll, { capture: true });
-    doc.removeEventListener("wheel", onWheel, { capture: true });
-    doc.removeEventListener("touchstart", onTouch, { capture: true });
-    doc.removeEventListener("touchmove", onTouch, { capture: true });
+    doc.removeEventListener("wheel", onWheelOrTouch, { capture: true });
+    doc.removeEventListener("touchstart", onWheelOrTouch, { capture: true });
+    doc.removeEventListener("touchmove", onWheelOrTouch, { capture: true });
     win.removeEventListener("keydown", onKeyDown, true);
   };
 }

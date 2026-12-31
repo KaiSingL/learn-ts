@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Challenges from "./components/Challenges.jsx";
 import Cheatsheet from "./components/Cheatsheet.jsx";
 import Footer from "./components/Footer.jsx";
@@ -39,6 +39,8 @@ export default function App() {
   const progress = useProgress();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteOpenRef = useRef(false);
+  paletteOpenRef.current = paletteOpen;
 
   const key = routeKey(route);
 
@@ -73,7 +75,13 @@ export default function App() {
   useEffect(function () {
     if (typeof window === "undefined") return undefined;
     function onKeyDown(event) {
+      // A modal or drawer already owns the screen: opening search on
+      // top of it stacks dialogs and strands focus between them. The
+      // palette itself is exempt so Cmd/Ctrl+K can still close it.
+      const modalOpen =
+        typeof document !== "undefined" && document.querySelector('[aria-modal="true"]');
       if ((event.ctrlKey || event.metaKey) && (event.key === "k" || event.key === "K")) {
+        if (modalOpen && !paletteOpenRef.current) return;
         event.preventDefault();
         setPaletteOpen(function (value) {
           return !value;
@@ -81,6 +89,7 @@ export default function App() {
         return;
       }
       if (event.key === "/" && !isTyping(event.target)) {
+        if (modalOpen) return;
         event.preventDefault();
         setPaletteOpen(true);
       }
@@ -91,12 +100,14 @@ export default function App() {
     };
   }, []);
 
+  // Returns whether the reset happened, so callers that would close a
+  // drawer or move focus only do so when the learner confirmed.
   function resetAll() {
     if (typeof window !== "undefined") {
       const confirmed = window.confirm(
         "Reset all progress, quiz answers, saved models, reviews, lesson steps and exercise code? This cannot be undone."
       );
-      if (!confirmed) return;
+      if (!confirmed) return false;
     }
     progress.reset();
     if (typeof window !== "undefined") {
@@ -105,13 +116,17 @@ export default function App() {
       window.localStorage.removeItem("learnts.lesson-step.v1");
       Object.keys(window.localStorage)
         .filter(function (key) {
-          return key.indexOf("learnts.exercise.") === 0;
+          return (
+            key.indexOf("learnts.exercise.") === 0 ||
+            key.indexOf("learnts.model-draft.") === 0
+          );
         })
         .forEach(function (key) {
           window.localStorage.removeItem(key);
         });
       window.dispatchEvent(new Event(QUIZ_RESET_EVENT));
     }
+    return true;
   }
 
   function focusMain() {
@@ -171,7 +186,7 @@ export default function App() {
         onResetAll={resetAll}
       />
 
-      <div className={"lg:ml-[260px]" + (route.path === "/lesson" || route.path === "/lessons" ? " h-[calc(100dvh-2.75rem)] lg:h-dvh" : "")}>
+      <div className={"lg:ml-[260px]" + (route.path === "/lesson" || route.path === "/lessons" ? " h-[calc(100dvh_-_2.75rem_-_var(--safe-top))] lg:h-dvh" : "")}>
         <main
           id="main"
           tabIndex={-1}

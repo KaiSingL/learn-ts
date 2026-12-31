@@ -14,6 +14,12 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
   const closeRef = useRef(null);
   const menuButtonRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
+  // onClose arrives as a fresh inline function on every App render.
+  // Depending on it reran this effect while the drawer was open:
+  // cleanup restored focus to the menu button, then the timer yanked
+  // it back to Close. Read it through a ref and depend on open only.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(
     function () {
@@ -25,7 +31,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
         if (closeRef.current) closeRef.current.focus();
       }, 10);
       function onKey(event) {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") onCloseRef.current();
         trapTabKey(event, dialogRef.current);
       }
       window.addEventListener("keydown", onKey);
@@ -37,7 +43,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
         previouslyFocusedRef.current = null;
       };
     },
-    [open, onClose]
+    [open]
   );
 
   const lessonIds = LESSONS.map(function (lesson) {
@@ -52,10 +58,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
 
   return (
     <>
-      <header
-        className="sticky top-0 z-30 flex h-11 items-center justify-between border-b border-line bg-ground px-3 lg:hidden"
-        style={{ paddingTop: "var(--safe-top)" }}
-      >
+      <header className="safe-header sticky top-0 z-30 flex items-center justify-between border-b border-line bg-ground px-3 lg:hidden">
         <a href="#/" className="flex items-center gap-2.5" aria-label="Learn TS home">
           <TsBadge className="h-6 w-6" />
           <span className="text-[15px] font-bold tracking-tight text-white">Learn TS</span>
@@ -97,10 +100,10 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
             onClick={onClose}
           />
           <div
-            className="anim-slide-in-left scrollbar-auto-hide relative flex h-full w-[min(320px,88vw)] flex-col overflow-y-auto border-r border-line bg-ground pb-10"
-            style={{ paddingTop: "var(--safe-top)" }}
+            className="anim-slide-in-left scrollbar-auto-hide relative flex h-full w-[min(320px,88vw)] flex-col overflow-y-auto border-r border-line bg-ground"
+            style={{ paddingTop: "var(--safe-top)", paddingBottom: "calc(2.5rem + var(--safe-bottom))" }}
           >
-            <div className="flex h-11 items-center justify-between border-b border-line px-3">
+            <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-3">
               <div className="flex items-center gap-2.5">
                 <TsBadge className="h-6 w-6" />
                 <span className="text-[15px] font-bold tracking-tight text-white">Learn TS</span>
@@ -202,7 +205,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
                 </div>
                 <ProgressBar value={done} total={LESSONS.length} label="Lessons completed" />
                 {onResetAll ? (
-                  <button type="button" onClick={function () { onResetAll(); onClose(); }} className="mono mt-3 text-[10px] uppercase tracking-wider text-muted transition-colors hover:text-danger">
+                  <button type="button" onClick={function () { if (onResetAll()) onClose(); }} className="mono mt-3 text-[10px] uppercase tracking-wider text-muted transition-colors hover:text-danger">
                     Reset all progress
                   </button>
                 ) : null}

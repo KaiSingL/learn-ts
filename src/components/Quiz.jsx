@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { QUIZ_RESET_EVENT, readQuizStorage, writeQuizStorage } from "../lib/quizStorage.js";
 import { Prose } from "../lib/prose.jsx";
@@ -65,16 +65,30 @@ export default function Quiz({ items: sourceItems, id, label = "Check your model
     writeQuizStorage(window.localStorage, all);
   }
 
+  const feedbackRefs = useRef({});
+  const headingRef = useRef(null);
+
   function choose(questionIndex, choiceIndex) {
     if (picked[questionIndex] !== undefined) return;
     const next = Object.assign({}, picked);
     next[questionIndex] = choiceIndex;
     writeThrough(next);
     if (onAnswer) onAnswer(items[questionIndex], choiceIndex === items[questionIndex].answer, questionIndex);
+    // Answering disables every choice, including the focused one, which
+    // would drop focus to the body. Land on the feedback instead.
+    requestAnimationFrame(function () {
+      const feedback = feedbackRefs.current[questionIndex];
+      if (feedback) feedback.focus();
+    });
   }
 
   function reset() {
     writeThrough({});
+    // The reset button unmounts with the answers; return focus to the
+    // quiz heading so the keyboard user keeps their place.
+    requestAnimationFrame(function () {
+      if (headingRef.current) headingRef.current.focus();
+    });
   }
 
   const answeredCount = Object.keys(picked).length;
@@ -88,11 +102,15 @@ export default function Quiz({ items: sourceItems, id, label = "Check your model
       <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-3">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-brand" />
-          <span className="mono text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
+          <span
+            ref={headingRef}
+            tabIndex={-1}
+            className="mono text-[11px] font-semibold uppercase tracking-[0.14em] text-white outline-none"
+          >
             {label}
           </span>
         </div>
-        <span className="mono text-[10.5px] text-muted">
+        <span aria-live="polite" className="mono text-[10.5px] text-muted">
           {answeredCount}/{items.length}
           {answeredCount > 0 ? " / " + correctCount + " right" : ""}
         </span>
@@ -156,18 +174,25 @@ export default function Quiz({ items: sourceItems, id, label = "Check your model
                 })}
               </div>
 
-              {revealed ? (
-                <p
-                  aria-live="polite"
-                  className={
-                    "mt-2.5 text-[12.5px] leading-[1.75] [overflow-wrap:anywhere] " +
-                    (correct ? "text-good" : "text-danger")
-                  }
-                >
-                  {correct ? "Correct. " : "Not quite. "}
-                  <Prose text={item.why} />
-                </p>
-              ) : null}
+              <p
+                ref={function (element) {
+                  feedbackRefs.current[qIndex] = element;
+                }}
+                tabIndex={-1}
+                aria-live="polite"
+                className={
+                  (revealed ? "mt-2.5 " : "") +
+                  "text-[12.5px] leading-[1.75] [overflow-wrap:anywhere] outline-none " +
+                  (correct ? "text-good" : "text-danger")
+                }
+              >
+                {revealed ? (
+                  <>
+                    {correct ? "Correct. " : "Not quite. "}
+                    <Prose text={item.why} />
+                  </>
+                ) : null}
+              </p>
             </div>
           );
         })}

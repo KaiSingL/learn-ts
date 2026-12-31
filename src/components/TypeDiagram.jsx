@@ -7,31 +7,64 @@ import { restoreFocus, trapTabKey } from "../lib/modalFocus.js";
 // The CDN script is loaded once, only when a lesson step shows a diagram.
 // A failed load clears the cached promise and removes the script so the
 // next diagram (or a retry) can load it again instead of failing forever.
-const PELE_CDN = "https://cdn.jsdelivr.net/npm/pele@1/dist/pele.global.js";
+const PELE_CDNS = [
+  "https://cdn.jsdelivr.net/npm/pele@1/dist/pele.global.js",
+  "https://unpkg.com/pele@1/dist/pele.global.js",
+];
+const PELE_LOAD_TIMEOUT_MS = 10000;
 let peleLoadPromise = null;
+
+function loadPeleOnce(src) {
+  return new Promise(function (resolve, reject) {
+    const script = document.createElement("script");
+    let settled = false;
+    const timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      script.remove();
+      reject(new Error("Pele timed out loading from " + src));
+    }, PELE_LOAD_TIMEOUT_MS);
+    script.src = src;
+    script.async = true;
+    script.onload = function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (window.pele) {
+        resolve(window.pele);
+      } else {
+        script.remove();
+        reject(new Error("Pele loaded without exposing window.pele"));
+      }
+    };
+    script.onerror = function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error("Pele failed to load from " + src));
+    };
+    document.head.appendChild(script);
+  });
+}
 
 function loadPele() {
   if (window.pele) return Promise.resolve(window.pele);
   if (!peleLoadPromise) {
-    peleLoadPromise = new Promise(function (resolve, reject) {
-      const script = document.createElement("script");
-      script.src = PELE_CDN;
-      script.async = true;
-      script.onload = function () {
-        if (window.pele) {
-          resolve(window.pele);
-        } else {
-          script.remove();
-          peleLoadPromise = null;
-          reject(new Error("Pele loaded without exposing window.pele"));
+    peleLoadPromise = (async function () {
+      let lastError = null;
+      for (const src of PELE_CDNS) {
+        if (window.pele) return window.pele;
+        try {
+          return await loadPeleOnce(src);
+        } catch (error) {
+          lastError = error;
         }
-      };
-      script.onerror = function () {
-        script.remove();
-        peleLoadPromise = null;
-        reject(new Error("Pele failed to load"));
-      };
-      document.head.appendChild(script);
+      }
+      throw lastError || new Error("Pele failed to load");
+    })().catch(function (error) {
+      peleLoadPromise = null;
+      throw error;
     });
   }
   return peleLoadPromise;
@@ -60,7 +93,11 @@ function PeleGraph({ diagram, onFailed }) {
       loadPele()
         .then(function (pele) {
           if (!cancelled && containerRef.current) {
-            pele.mount(containerRef.current, diagram.source);
+            try {
+              pele.mount(containerRef.current, diagram.source);
+            } catch (err) {
+              if (onFailed) onFailed();
+            }
           }
         })
         .catch(function () {
@@ -95,6 +132,7 @@ function DiagramSource({ diagram }) {
 export default function TypeDiagram({ lessonId, conceptIndex }) {
   const diagram = getDiagram(lessonId, conceptIndex);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [naturalSize, setNaturalSize] = useState(null);
@@ -107,6 +145,15 @@ export default function TypeDiagram({ lessonId, conceptIndex }) {
 
   const markFailed = useCallback(function () {
     setFailed(true);
+  }, []);
+
+  // Retry in place: remount the graph so the load runs again here,
+  // instead of making the learner leave the step and come back.
+  const retryDiagram = useCallback(function () {
+    setFailed(false);
+    setAttempt(function (value) {
+      return value + 1;
+    });
   }, []);
 
   const openFullscreen = useCallback(function () {
@@ -234,10 +281,33 @@ export default function TypeDiagram({ lessonId, conceptIndex }) {
           title="Click to view full screen"
           onClick={openFullscreen}
         >
-          {failed ? <DiagramSource diagram={diagram} /> : <PeleGraph diagram={diagram} onFailed={markFailed} />}
+          {failed ? (
+            <DiagramSource diagram={diagram} />
+          ) : (
+            <PeleGraph key={attempt} diagram={diagram} onFailed={markFailed} />
+          )}
         </div>
-        <figcaption className="mt-2 flex items-center justify-between gap-3">
-          <span className="mono text-[10px] leading-[1.65] text-muted">{diagram.caption}</span>
+        <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <span aria-live="polite" className="mono min-w-0 flex-1 text-[10px] leading-[1.65] text-muted">
+            {failed
+              ? "Diagram could not load, showing its Mermaid source. " + diagram.caption
+              : diagram.caption}
+          </span>
+          {failed ? (
+            <button
+              type="button"
+              onClick={function () {
+                retryDiagram();
+                // This button unmounts on retry; keep focus nearby.
+                requestAnimationFrame(function () {
+                  if (openRef.current) openRef.current.focus();
+                });
+              }}
+              className="btn h-8 shrink-0 px-3"
+            >
+              Retry diagram
+            </button>
+          ) : null}
           <button
             ref={openRef}
             type="button"
@@ -255,6 +325,7 @@ export default function TypeDiagram({ lessonId, conceptIndex }) {
             <div
               ref={dialogRef}
               className="fixed inset-0 z-[80] flex flex-col bg-ground p-4 lg:p-8"
+              style={{ paddingTop: "calc(1rem + var(--safe-top))", paddingBottom: "calc(1rem + var(--safe-bottom))" }}
               role="dialog"
               aria-modal="true"
               aria-label="Diagram full screen"
@@ -297,6 +368,20 @@ export default function TypeDiagram({ lessonId, conceptIndex }) {
                   >
                     +
                   </button>
+                  {failed ? (
+                    <button
+                      type="button"
+                      className="btn h-9 px-3 text-[12px]"
+                      onClick={function () {
+                        retryDiagram();
+                        requestAnimationFrame(function () {
+                          if (closeRef.current) closeRef.current.focus();
+                        });
+                      }}
+                    >
+                      Retry diagram
+                    </button>
+                  ) : null}
                   <button
                     ref={closeRef}
                     type="button"
@@ -319,7 +404,7 @@ export default function TypeDiagram({ lessonId, conceptIndex }) {
                       {failed ? (
                         <DiagramSource diagram={diagram} />
                       ) : (
-                        <PeleGraph diagram={diagram} onFailed={markFailed} />
+                        <PeleGraph key={attempt} diagram={diagram} onFailed={markFailed} />
                       )}
                     </div>
                   </div>
