@@ -73,6 +73,83 @@ describe("re-review: checker-silencing directives cannot pass Check", function (
     expect(findForbiddenDirectives("const label = `@ts-ignore in a template`;")).toEqual([]);
   });
 
+  test("a quote, backtick or slash inside a regex cannot hide a directive after it", function () {
+    // Regression: the pre-CDN scanner used to skip strings without
+    // recognising regex literals, so the quote in /"/ opened a phantom
+    // string that swallowed the directive comment behind it.
+    const regexes = ['/"/', "/'/", "/`/", String.raw`/\//`, "/[/]/"];
+    for (const regex of regexes) {
+      for (const directive of ["@ts-ignore", "@ts-expect-error", "@ts-nocheck"]) {
+        const code =
+          "const pattern = " + regex + "; // " + directive + "\nconst value: string = 2;";
+        expect(findForbiddenDirectives(code)).toEqual([{ directive, line: 1 }]);
+        expect(findForbiddenDirectives(code, ts)).toEqual([{ directive, line: 1 }]);
+      }
+    }
+    const block =
+      'const pattern = /"/;\n/* @ts-ignore */\nconst value: string = 2;';
+    expect(findForbiddenDirectives(block)).toEqual([{ directive: "@ts-ignore", line: 2 }]);
+    expect(findForbiddenDirectives(block, ts)).toEqual([{ directive: "@ts-ignore", line: 2 }]);
+  });
+
+  test("directive text inside a regex, string or template is not a directive", function () {
+    const innocent = [
+      "const pattern = /@ts-ignore/;",
+      String.raw`const pattern = /\/\/ @ts-nocheck/;`,
+      "const pattern = /[/@ts-expect-error]/;",
+      'const label = "// @ts-ignore is just text";',
+      "const label = '/* @ts-nocheck */ is just text';",
+      "const label = `@ts-expect-error in a template`;",
+      "const label = `outer ${`inner @ts-ignore`} text`;",
+      "const label = `${total / count} // @ts-nocheck in template text`;",
+    ];
+    for (const code of innocent) {
+      expect(findForbiddenDirectives(code)).toEqual([]);
+      expect(findForbiddenDirectives(code, ts)).toEqual([]);
+    }
+  });
+
+  test("division is not mistaken for a regex, and a template comment still counts", function () {
+    const divided = "const ratio = total / count / scale; // @ts-ignore\nconst value: string = 2;";
+    expect(findForbiddenDirectives(divided)).toEqual([{ directive: "@ts-ignore", line: 1 }]);
+    expect(findForbiddenDirectives(divided, ts)).toEqual([{ directive: "@ts-ignore", line: 1 }]);
+    const functionValue = "const fn = function () {} / 2; // @ts-nocheck";
+    expect(findForbiddenDirectives(functionValue)).toEqual([
+      { directive: "@ts-nocheck", line: 1 },
+    ]);
+    expect(findForbiddenDirectives(functionValue, ts)).toEqual([
+      { directive: "@ts-nocheck", line: 1 },
+    ]);
+    const templateComment = "const label = `${/* @ts-ignore */ value}`;";
+    expect(findForbiddenDirectives(templateComment)).toEqual([
+      { directive: "@ts-ignore", line: 1 },
+    ]);
+    expect(findForbiddenDirectives(templateComment, ts)).toEqual([
+      { directive: "@ts-ignore", line: 1 },
+    ]);
+  });
+
+  test("the regex-quote bypass is rejected before the CDN and with the compiler", async function () {
+    const cheated = 'const pattern = /"/; // @ts-nocheck\n' + exercise.starter;
+    const preCdn = await checkExerciseCode(cheated, exercise.check);
+    expect(preCdn.ok).toBe(false);
+    expect(preCdn.stage).toBe("directive");
+    expect(preCdn.diagnostics.join("\n")).toContain("@ts-nocheck");
+    const withCompiler = await checkWithCompiler(ts, libs, cheated, exercise.check);
+    expect(withCompiler.ok).toBe(false);
+    expect(withCompiler.stage).toBe("directive");
+    // Directive-shaped text inside a regex on a real solution still passes.
+    const innocent = await checkWithCompiler(
+      ts,
+      libs,
+      "const pattern = /@ts-ignore/;\n" + exercise.solution,
+      exercise.check
+    );
+    expect(innocent.diagnostics).toEqual([]);
+    expect(innocent.ok).toBe(true);
+    expect(innocent.stage).toBe("passed");
+  });
+
   test("@ts-nocheck on a starter no longer cheats past the assertions", async function () {
     const cheated = "// @ts-nocheck\n" + exercise.starter;
     const outcome = await checkWithCompiler(ts, libs, cheated, exercise.check);

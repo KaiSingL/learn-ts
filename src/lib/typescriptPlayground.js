@@ -199,55 +199,482 @@ export const PLAYGROUND_COMPILER_OPTIONS = {
 // errors the exercise is teaching. Reject them in learner code with a
 // plain explanation instead of quietly stripping them, so the learner
 // learns the directive is the problem. Only comment occurrences count:
-// the same text inside a string literal is just a string.
-export function findForbiddenDirectives(code) {
-  const found = [];
-  const text = String(code);
-  let index = 0;
-  let line = 1;
-  function scanComment(comment, commentLine) {
-    const match = comment.match(/@ts-(nocheck|ignore|expect-error)\b/);
-    if (match) found.push({ directive: "@ts-" + match[1], line: commentLine });
+// the same text inside a string, template literal or regular expression
+// is just text.
+//
+// Two scanners share that rule. Before the compiler arrives from the CDN,
+// a small lexer rejects directives immediately, so the explanation does
+// not wait on the network. That lexer must tell a regular expression
+// from division: in `const pattern = /"/; // @ts-ignore` the quote lives
+// inside the regex, and a scanner that mistakes it for a string start
+// swallows the directive comment and lets the cheat through. Once the
+// compiler is loaded, the check runs again against the real parser:
+// comment ranges from ts.createSourceFile are authoritative, because the
+// parser alone knows every regex-versus-division and template boundary.
+// A raw ts.createScanner pass would not do: without the parser driving
+// reScanSlashToken it also reads a regex slash as division.
+function scanCommentForDirectives(comment, commentLine, found) {
+  const pattern = /@ts-(nocheck|ignore|expect-error)\b/g;
+  let match = pattern.exec(comment);
+  while (match !== null) {
+    const linesBefore = comment.slice(0, match.index).split("\n").length - 1;
+    found.push({ directive: "@ts-" + match[1], line: commentLine + linesBefore });
+    match = pattern.exec(comment);
   }
-  while (index < text.length) {
-    const char = text[index];
-    const next = text[index + 1] || "";
-    if (char === "\n") {
-      line += 1;
-      index += 1;
-    } else if (char === "/" && next === "/") {
-      const end = text.indexOf("\n", index);
-      const stop = end === -1 ? text.length : end;
-      scanComment(text.slice(index, stop), line);
-      index = stop;
-    } else if (char === "/" && next === "*") {
-      const end = text.indexOf("*/", index + 2);
-      const stop = end === -1 ? text.length : end + 2;
-      const comment = text.slice(index, stop);
-      scanComment(comment, line);
-      line += comment.split("\n").length - 1;
-      index = stop;
-    } else if (char === '"' || char === "'" || char === "`") {
-      // Skip a string or template literal so directive-shaped text inside
-      // it is not mistaken for a comment. Template expressions are not
-      // entered; a comment inside ${...} holding a directive would be
-      // missed here, but it also cannot suppress a diagnostic there.
-      index += 1;
-      while (index < text.length && text[index] !== char) {
-        if (text[index] === "\\") index += 1;
-        else if (text[index] === "\n") line += 1;
-        index += 1;
-      }
-      index += 1;
-    } else {
-      index += 1;
+}
+
+function findForbiddenDirectivesWithTypeScript(ts, text) {
+  const sourceFile = ts.createSourceFile("exercise.ts", text, ts.ScriptTarget.Latest, true);
+  const ranges = new Map();
+  function collect(node) {
+    const leading = ts.getLeadingCommentRanges(text, node.getFullStart()) || [];
+    const trailing = ts.getTrailingCommentRanges(text, node.end) || [];
+    for (const range of leading.concat(trailing)) {
+      ranges.set(range.pos + "-" + range.end, range);
     }
+    for (const child of node.getChildren(sourceFile)) collect(child);
+  }
+  collect(sourceFile);
+  const found = [];
+  const sorted = Array.from(ranges.values()).sort(function (a, b) {
+    return a.pos - b.pos;
+  });
+  for (const range of sorted) {
+    const line = sourceFile.getLineAndCharacterOfPosition(range.pos).line + 1;
+    scanCommentForDirectives(text.slice(range.pos, range.end), line, found);
   }
   return found;
 }
 
-export function forbiddenDirectiveDiagnostics(code) {
-  return findForbiddenDirectives(code).map(function (entry) {
+// Keywords after which an expression (so a regex) may follow. Any other
+// word is a value, so a slash after it is division. Declaration keywords
+// are included because a slash after them cannot be division either.
+const REGEX_ALLOWED_KEYWORDS = new Set([
+  "await",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "export",
+  "extends",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "import",
+  "in",
+  "instanceof",
+  "let",
+  "new",
+  "of",
+  "return",
+  "switch",
+  "throw",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+  "yield",
+]);
+
+// Previous tokens after which "{" opens an object literal (or a
+// destructuring pattern) rather than a block. The distinction decides
+// whether a slash after the matching "}" is division or a regex: after
+// an object it is division, after a block a new statement may start with
+// a regex. A colon is handled separately, since only a label or case
+// colon introduces a block.
+const OBJECT_BRACE_AFTER = new Set([
+  "(",
+  ",",
+  "[",
+  "?",
+  "...",
+  "?.",
+  "=",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "**=",
+  "&=",
+  "|=",
+  "^=",
+  "<<=",
+  ">>=",
+  ">>>=",
+  "&&=",
+  "||=",
+  "??=",
+  "==",
+  "===",
+  "!=",
+  "!==",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "**",
+  "&",
+  "|",
+  "^",
+  "<<",
+  ">>",
+  ">>>",
+  "&&",
+  "||",
+  "??",
+  "!",
+  "~",
+  "await",
+  "case",
+  "const",
+  "default",
+  "delete",
+  "export",
+  "import",
+  "in",
+  "instanceof",
+  "let",
+  "of",
+  "return",
+  "throw",
+  "typeof",
+  "var",
+  "void",
+  "yield",
+]);
+
+const MULTI_CHAR_PUNCTUATORS = [
+  ">>>=",
+  "...",
+  "===",
+  "!==",
+  "**=",
+  "<<=",
+  ">>=",
+  "&&=",
+  "||=",
+  "??=",
+  ">>>",
+  "<<",
+  ">>",
+  "**",
+  "&&",
+  "||",
+  "??",
+  "?.",
+  "=>",
+  "++",
+  "--",
+  "==",
+  "!=",
+  "<=",
+  ">=",
+  "+=",
+  "-=",
+  "*=",
+  "%=",
+  "&=",
+  "|=",
+  "^=",
+];
+
+function findForbiddenDirectivesWithLexer(text) {
+  const found = [];
+  let index = 0;
+  let line = 1;
+  // Whether a slash here starts a regex (true) or is division (false),
+  // decided by the previous significant token, as the grammar decides.
+  let regexAllowed = true;
+  let previousToken = "";
+  let lastColonWasLabel = false;
+  let rootTernaryDepth = 0;
+  // Frames: { kind: "template" } while scanning template text, and
+  // { kind: "brace", ... } for every "{" including a template ${...}.
+  const stack = [];
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let asyncWasExpression = false;
+  // Bodies of function and class expressions are values, so a slash
+  // after their closing brace is division, unlike after a declaration
+  // or a statement block. Each pending entry records the depths at its
+  // keyword so only its own body brace, not a nested one, consumes it.
+  const pendingValueBodies = [];
+
+  function innermostBrace() {
+    for (let i = stack.length - 1; i >= 0; i -= 1) {
+      if (stack[i].kind === "brace") return stack[i];
+    }
+    return null;
+  }
+
+  // A hashbang line is trivia, not a regex or a comment to scan.
+  if (text.startsWith("#!")) {
+    const end = text.indexOf("\n");
+    index = end === -1 ? text.length : end;
+  }
+
+  while (index < text.length) {
+    const top = stack[stack.length - 1];
+    const char = text[index];
+    const next = text[index + 1] || "";
+
+    if (top && top.kind === "template") {
+      // Template text: directive-shaped text here is just text. Only an
+      // unescaped backtick ends it and ${...} re-enters code, where a
+      // real comment holding a directive does count.
+      if (char === "\\") {
+        if (next === "\n") line += 1;
+        index += 2;
+      } else if (char === "`") {
+        stack.pop();
+        index += 1;
+        regexAllowed = false;
+        previousToken = "template";
+      } else if (char === "$" && next === "{") {
+        stack.push({
+          kind: "brace",
+          object: false,
+          regexAllowedAfter: true,
+          templateSubstitution: true,
+          ternaryDepth: 0,
+        });
+        braceDepth += 1;
+        index += 2;
+        regexAllowed = true;
+        previousToken = "${";
+      } else {
+        if (char === "\n") line += 1;
+        index += 1;
+      }
+      continue;
+    }
+
+    if (char === "\n") {
+      line += 1;
+      index += 1;
+      continue;
+    }
+    if (char === " " || char === "\t" || char === "\r" || char === "\v" || char === "\f") {
+      index += 1;
+      continue;
+    }
+
+    if (char === "/" && next === "/") {
+      const end = text.indexOf("\n", index);
+      const stop = end === -1 ? text.length : end;
+      scanCommentForDirectives(text.slice(index, stop), line, found);
+      index = stop;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      const end = text.indexOf("*/", index + 2);
+      const stop = end === -1 ? text.length : end + 2;
+      const comment = text.slice(index, stop);
+      scanCommentForDirectives(comment, line, found);
+      line += comment.split("\n").length - 1;
+      index = stop;
+      continue;
+    }
+
+    if (char === '"' || char === "'") {
+      index += 1;
+      while (index < text.length && text[index] !== char && text[index] !== "\n") {
+        if (text[index] === "\\") {
+          if (text[index + 1] === "\n") line += 1;
+          index += 1;
+        }
+        index += 1;
+      }
+      if (text[index] === char) index += 1;
+      regexAllowed = false;
+      previousToken = "string";
+      continue;
+    }
+
+    if (char === "`") {
+      stack.push({ kind: "template" });
+      index += 1;
+      continue;
+    }
+
+    if (char === "/") {
+      if (next === "=") {
+        index += 2;
+        regexAllowed = true;
+        previousToken = "/=";
+        continue;
+      }
+      if (regexAllowed) {
+        // Skip the whole regex, character classes and escapes included,
+        // so quotes, backticks and slashes inside it are never mistaken
+        // for string starts or comment starts.
+        index += 1;
+        let inClass = false;
+        while (index < text.length && text[index] !== "\n") {
+          const inner = text[index];
+          if (inner === "\\") {
+            index += 2;
+            continue;
+          }
+          if (inner === "[") inClass = true;
+          else if (inner === "]") inClass = false;
+          else if (inner === "/" && !inClass) break;
+          index += 1;
+        }
+        if (text[index] === "/") index += 1;
+        while (index < text.length && /[a-zA-Z]/.test(text[index])) index += 1;
+        regexAllowed = false;
+        previousToken = "regex";
+      } else {
+        index += 1;
+        regexAllowed = true;
+        previousToken = "/";
+      }
+      continue;
+    }
+
+    const identifier = /^[$_\p{ID_Start}][$_\p{ID_Continue}\u200C\u200D]*/u.exec(text.slice(index));
+    if (identifier || (char === "#" && /^[$_\p{ID_Start}]/u.test(next))) {
+      const word = identifier ? identifier[0] : "#" + /^[$_\p{ID_Start}][$_\p{ID_Continue}\u200C\u200D]*/u.exec(text.slice(index + 1))[0];
+      index += word.length;
+      const expressionPosition =
+        previousToken === "async"
+          ? asyncWasExpression
+          : previousToken === "=>"
+            || (previousToken === ":" && !lastColonWasLabel)
+            || previousToken === "${"
+            || previousToken === "new"
+            || previousToken === "extends"
+            || (OBJECT_BRACE_AFTER.has(previousToken)
+              && previousToken !== "const"
+              && previousToken !== "let"
+              && previousToken !== "var"
+              && previousToken !== "import"
+              && previousToken !== "export"
+              && previousToken !== "default");
+      if (word === "async") asyncWasExpression = expressionPosition;
+      if ((word === "function" || word === "class") && expressionPosition) {
+        pendingValueBodies.push({ kind: word, parenDepth, braceDepth });
+      }
+      regexAllowed = REGEX_ALLOWED_KEYWORDS.has(word);
+      previousToken = word;
+      continue;
+    }
+
+    if (/[0-9]/.test(char) || (char === "." && /[0-9]/.test(next))) {
+      const number = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?)n?/.exec(
+        text.slice(index)
+      );
+      index += number[0].length;
+      regexAllowed = false;
+      previousToken = "number";
+      continue;
+    }
+
+    let token = char;
+    for (const punctuator of MULTI_CHAR_PUNCTUATORS) {
+      if (text.startsWith(punctuator, index)) {
+        // "a?.5:3" is a conditional with a .5 literal, not optional chaining.
+        if (punctuator === "?." && /[0-9]/.test(text[index + 2] || "")) continue;
+        token = punctuator;
+        break;
+      }
+    }
+    index += token.length;
+
+    if (token === "{") {
+      const object =
+        OBJECT_BRACE_AFTER.has(previousToken) ||
+        (previousToken === ":" && !lastColonWasLabel);
+      let valueBody = false;
+      for (let i = pendingValueBodies.length - 1; i >= 0; i -= 1) {
+        const pending = pendingValueBodies[i];
+        if (
+          pending.parenDepth === parenDepth
+          && pending.braceDepth === braceDepth
+          && (pending.kind === "class" || previousToken === ")")
+        ) {
+          pendingValueBodies.splice(i, 1);
+          valueBody = true;
+          break;
+        }
+      }
+      stack.push({
+        kind: "brace",
+        object,
+        // An arrow, function-expression or class-expression body is part
+        // of an expression, so a slash after it is division; after a
+        // statement block a regex may start a statement.
+        regexAllowedAfter: object || valueBody || previousToken === "=>" ? false : true,
+        templateSubstitution: false,
+        ternaryDepth: 0,
+      });
+      braceDepth += 1;
+      regexAllowed = true;
+    } else if (token === "}") {
+      const frame = top && top.kind === "brace" ? stack.pop() : null;
+      if (frame) braceDepth -= 1;
+      if (!frame || !frame.templateSubstitution) {
+        regexAllowed = frame ? frame.regexAllowedAfter : true;
+      }
+    } else if (token === "(" || token === "[") {
+      parenDepth += 1;
+      regexAllowed = true;
+    } else if (token === ")" || token === "]") {
+      if (parenDepth > 0) parenDepth -= 1;
+      regexAllowed = false;
+    } else if (token === "++" || token === "--" || token === ".") {
+      regexAllowed = false;
+    } else if (token === "?") {
+      const brace = innermostBrace();
+      if (brace) brace.ternaryDepth += 1;
+      else rootTernaryDepth += 1;
+      regexAllowed = true;
+    } else if (token === ":") {
+      const brace = innermostBrace();
+      if (brace && brace.ternaryDepth > 0) {
+        brace.ternaryDepth -= 1;
+        lastColonWasLabel = false;
+      } else if (!brace && rootTernaryDepth > 0) {
+        rootTernaryDepth -= 1;
+        lastColonWasLabel = false;
+      } else {
+        // An object property colon introduces a value; a label or case
+        // colon introduces a statement, where "{" is a block.
+        lastColonWasLabel = !(brace && brace.object);
+      }
+      regexAllowed = true;
+    } else {
+      regexAllowed = true;
+    }
+    previousToken = token;
+  }
+  return found;
+}
+
+export function findForbiddenDirectives(code, ts) {
+  const text = String(code);
+  if (ts && typeof ts.createSourceFile === "function") {
+    return findForbiddenDirectivesWithTypeScript(ts, text);
+  }
+  return findForbiddenDirectivesWithLexer(text);
+}
+
+export function forbiddenDirectiveDiagnostics(code, ts) {
+  return findForbiddenDirectives(code, ts).map(function (entry) {
     return (
       entry.directive +
       " (line " +
@@ -290,7 +717,7 @@ export function transpileTypeScript(ts, code) {
 }
 
 export function typeCheckTypeScript(ts, libs, code, checkCode) {
-  const forbidden = forbiddenDirectiveDiagnostics(code);
+  const forbidden = forbiddenDirectiveDiagnostics(code, ts);
   if (forbidden.length > 0) return forbidden;
   const combined = checkCode ? code + "\n" + checkCode : code;
   const options = {
@@ -622,7 +1049,9 @@ export async function runExerciseCode(code) {
 // run every starter and solution through the exact code path the page
 // uses, without a CDN.
 export async function checkWithCompiler(ts, libs, code, checkCode) {
-  const forbidden = forbiddenDirectiveDiagnostics(code);
+  // The compiler is here, so its parser comment ranges decide: this
+  // recheck catches anything the pre-CDN lexer could not classify.
+  const forbidden = forbiddenDirectiveDiagnostics(code, ts);
   if (forbidden.length > 0) {
     return { ok: false, stage: "directive", diagnostics: forbidden, lines: [], emitted: null };
   }
@@ -644,7 +1073,9 @@ export async function checkWithCompiler(ts, libs, code, checkCode) {
 
 export async function checkExerciseCode(code, checkCode) {
   // Reject checker-silencing directives before touching the network, so
-  // the explanation arrives even when the CDN is unreachable.
+  // the explanation arrives even when the CDN is unreachable. The lexer
+  // knows regex from division, and checkWithCompiler rechecks with the
+  // real parser once the compiler has loaded.
   const forbidden = forbiddenDirectiveDiagnostics(code);
   if (forbidden.length > 0) {
     return { ok: false, stage: "directive", diagnostics: forbidden, lines: [], emitted: null };
