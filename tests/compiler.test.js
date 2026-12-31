@@ -75,6 +75,10 @@ function collectValidSamples() {
     map.set(`/virtual/lesson-${id}-usage.ts`, USAGE_PREVIEWS[lesson.id].code);
     map.set(`/virtual/lesson-${id}-exercise-starter.ts`, EXERCISES[lesson.id].starter);
     map.set(`/virtual/lesson-${id}-exercise-solution.ts`, EXERCISES[lesson.id].solution);
+    map.set(
+      `/virtual/lesson-${id}-exercise-check.ts`,
+      EXERCISES[lesson.id].solution + "\n" + EXERCISES[lesson.id].check
+    );
     for (let s = 0; s < lesson.sections.length; s += 1) {
       const sec = lesson.sections[s];
       if (sec.code) {

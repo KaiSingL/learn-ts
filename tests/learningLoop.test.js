@@ -11,6 +11,14 @@ import {
 } from "../src/lib/learningLoop.js";
 import { shuffleQuizItems } from "../src/lib/quizShuffle.js";
 import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { readFileSync as readFs } from "node:fs";
+import { migrateQuizPicks } from "../src/lib/quizShuffle.js";
+import {
+  runJavaScriptDirect,
+  transpileTypeScript,
+  typeCheckTypeScript,
+} from "../src/lib/typescriptPlayground.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 31);
@@ -116,5 +124,75 @@ describe("deterministic quiz shuffle", function () {
       });
     }
     expect(positions.size).toBeGreaterThan(1);
+  });
+});
+
+describe("review findings: store, migration and playground engine", function () {
+  test("deleting a model removes its recall review", function () {
+    let state = saveModel(emptyLearningLoop(), 3, "A guard splits the union.");
+    state = scheduleReview(state, { id: "model:3", lessonId: 3, kind: "model", prompt: "Explain", answer: "Guard." }, NOW);
+    state = saveModel(state, 3, "   ");
+    expect(state.models).toEqual({});
+    expect(state.reviews).toEqual([]);
+  });
+
+  test("quiz picks migrate old index to text to shuffled index", function () {
+    const source = [{ q: "Pick", choices: ["alpha", "beta", "gamma"], answer: 1, why: "because beta" }];
+    const shuffled = shuffleQuizItems(source, "lesson-1-quiz");
+    const migrated = migrateQuizPicks(source, shuffled, { 0: 1 });
+    expect(shuffled[0].choices[migrated[0]]).toBe("beta");
+    expect(migrateQuizPicks(source, shuffled, { 0: 9 })).toEqual({});
+  });
+
+  test("root scrollbar reveals on active input only, never window hover", function () {
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    expect(css).not.toContain("html:hover");
+    expect(css).not.toContain("body:hover");
+    expect(css).toContain("html.scrollbar-active");
+    const installer = readFileSync(new URL("../src/lib/scrollbarAutoHide.js", import.meta.url), "utf8");
+    for (const eventName of ['"scroll"', '"wheel"', '"touchstart"', '"touchmove"', '"keydown"']) {
+      expect(installer).toContain(eventName);
+    }
+    expect(installer).toContain("SCROLLBAR_IDLE_MS");
+  });
+
+  test("exercise playground is embedded with real run and check", function () {
+    const lessonCard = readFileSync(new URL("../src/components/LessonCard.jsx", import.meta.url), "utf8");
+    expect(lessonCard).toContain("<Playground");
+    expect(lessonCard).toContain("embedded");
+    expect(lessonCard).toContain("initialCheckLessonId");
+    expect(lessonCard).not.toContain("no in-browser compiler");
+    const playground = readFileSync(new URL("../src/components/Playground.jsx", import.meta.url), "utf8");
+    expect(playground).toContain("Check answer");
+    expect(playground).toContain("runExerciseCode");
+    expect(playground).toContain("checkExerciseCode");
+    for (const lesson of LESSONS) {
+      expect(EXERCISES[lesson.id].check).toContain("__Expect");
+      expect(EXERCISES[lesson.id].starter).not.toBe(EXERCISES[lesson.id].solution);
+    }
+  });
+
+  test("playground engine transpiles, runs and type-checks truthfully", async function () {
+    const transpiled = transpileTypeScript(ts, 'const label: string = "hi";\nconsole.log(label);');
+    expect(transpiled.diagnostics).toEqual([]);
+    expect(transpiled.outputText).not.toContain(": string");
+    const executed = await runJavaScriptDirect(transpiled.outputText);
+    expect(executed).toEqual({ lines: ["hi"], error: null });
+
+    const libNames = ["lib.es2022.full.d.ts"];
+    const libs = new Map();
+    while (libNames.length > 0) {
+      const name = libNames.shift();
+      if (libs.has(name)) continue;
+      const text = readFs(new URL("../node_modules/typescript/lib/" + name, import.meta.url), "utf8");
+      libs.set(name, text);
+      for (const match of text.matchAll(/\/\/\/\s*<reference\s+lib="([^"]+)"\s*\/>/g)) {
+        libNames.push("lib." + match[1] + ".d.ts");
+      }
+    }
+    const exercise = EXERCISES[1];
+    expect(typeCheckTypeScript(ts, libs, exercise.solution, exercise.check)).toEqual([]);
+    expect(typeCheckTypeScript(ts, libs, exercise.starter, exercise.check).length).toBeGreaterThan(0);
+    expect(typeCheckTypeScript(ts, libs, 'const n: number = "no";', "").length).toBeGreaterThan(0);
   });
 });

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowRight, Check, ChevronRight, ShieldCheck, Terminal } from "lucide-react";
 import { CHALLENGES } from "../data/challenges.js";
 import { CHEATSHEET } from "../data/cheatsheet.js";
@@ -8,7 +9,8 @@ import { Prose } from "../lib/prose.jsx";
 import { navigate } from "../lib/router.js";
 import CodeBlock from "./CodeBlock.jsx";
 import { ReviewQueue } from "./LearningLoop.jsx";
-import { dueReviews, readLearningLoop } from "../lib/learningLoop.js";
+import { LEARNING_LOOP_EVENT, dueReviews, readLearningLoop } from "../lib/learningLoop.js";
+import { QUIZ_RESET_EVENT } from "../lib/quizStorage.js";
 import { ProgressBar } from "./PageHeader.jsx";
 
 export const HERO_SNIPPET = `type Result<T, E = string> =
@@ -47,7 +49,31 @@ export default function Overview({ progress }) {
     return lesson.id;
   });
   const done = countDone(progress.completed, ids);
-  const dueCount = typeof window === "undefined" ? 0 : dueReviews(readLearningLoop(window.localStorage)).length;
+  const [dueCount, setDueCount] = useState(function () {
+    return typeof window === "undefined" ? 0 : dueReviews(readLearningLoop(window.localStorage)).length;
+  });
+
+  useEffect(function () {
+    function reread() {
+      setDueCount(dueReviews(readLearningLoop(window.localStorage)).length);
+    }
+    function onStorage(event) {
+      if (!event.key || event.key === "learnts.learning-loop.v1") reread();
+    }
+    reread();
+    window.addEventListener(LEARNING_LOOP_EVENT, reread);
+    window.addEventListener(QUIZ_RESET_EVENT, reread);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", reread);
+    const timer = window.setInterval(reread, 60000);
+    return function () {
+      window.removeEventListener(LEARNING_LOOP_EVENT, reread);
+      window.removeEventListener(QUIZ_RESET_EVENT, reread);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", reread);
+      window.clearInterval(timer);
+    };
+  }, []);
   const next = (function () {
     for (let i = 0; i < LESSONS.length; i += 1) {
       if (!progress.isDone(LESSONS[i].id)) return LESSONS[i];

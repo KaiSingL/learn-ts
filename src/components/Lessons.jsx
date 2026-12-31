@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { LESSONS } from "../data/lessons.js";
 import { countDone } from "../lib/progress.js";
 import LessonCard from "./LessonCard.jsx";
-import { ProgressBar } from "./PageHeader.jsx";
 
 // One lesson per page. Switching lessons belongs to the desktop sidebar and
 // the mobile menu, so the reading surface never carries all 14 cards.
@@ -23,23 +22,17 @@ export default function Lessons({ route, progress, onNavigate }) {
   }, [lesson.id]);
 
   return (
-    <div className="flex h-[calc(100dvh-5rem)] flex-col lg:h-[calc(100dvh-6rem)]">
-      <div className="mb-3 flex shrink-0 items-center justify-between gap-4 px-4 sm:px-1">
-        <div className="mono text-[10px] uppercase tracking-[0.14em] text-muted">
-          Lesson {lesson.id} of {LESSONS.length}
-        </div>
-        <div className="flex w-[180px] items-center gap-3">
-          <ProgressBar value={done} total={LESSONS.length} label="Lessons completed" />
-          <span className="mono shrink-0 text-[10px] text-muted">{done} / {LESSONS.length}</span>
-        </div>
+    <div className="flex h-[calc(100dvh-3.75rem)] flex-col sm:h-[calc(100dvh-5.75rem)] lg:h-[calc(100dvh-6rem)]">
+      <div className="mono mb-2 hidden shrink-0 px-4 text-[10px] uppercase tracking-[0.14em] text-muted sm:block sm:px-1">
+        Lesson {lesson.id} of {LESSONS.length}: {done} completed, {LESSONS.length - done} to go
       </div>
       <LessonCard
         key={lesson.id}
         lesson={lesson}
         progress={progress}
         onNavigate={onNavigate}
-        isFirst={index === 0}
-        isLast={index === LESSONS.length - 1}
+        previousLesson={index > 0 ? LESSONS[index - 1] : null}
+        nextLesson={index < LESSONS.length - 1 ? LESSONS[index + 1] : null}
       />
     </div>
   );

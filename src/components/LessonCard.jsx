@@ -5,12 +5,14 @@ import { getExercise } from "../data/exercises.js";
 import { getInlineCheck } from "../data/inlineChecks.js";
 import { getUsagePreview } from "../data/usagePreviews.js";
 import { Prose } from "../lib/prose.jsx";
+import { QUIZ_RESET_EVENT } from "../lib/quizStorage.js";
 import CodeBlock from "./CodeBlock.jsx";
 import { MyModel, MysteryPrediction, scheduleWrongAnswer } from "./LearningLoop.jsx";
+import Playground from "./Playground.jsx";
 import Quiz from "./Quiz.jsx";
 import TypeDiagram from "./TypeDiagram.jsx";
 const STEP_STORAGE_KEY = "learnts.lesson-step.v1";
-export default function LessonCard({ lesson, progress, onNavigate, isFirst, isLast }) {
+export default function LessonCard({ lesson, progress, onNavigate, previousLesson, nextLesson }) {
   const [showSolution, setShowSolution] = useState(false);
   const bodyRef = useRef(null);
   const steps = [{ id: "mystery", label: "Mystery" }, { id: "usage", label: "Usage first" }]
@@ -34,13 +36,25 @@ export default function LessonCard({ lesson, progress, onNavigate, isFirst, isLa
     function onKeyDown(event) {
       const tag = event.target && event.target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (event.target && event.target.isContentEditable)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      // An open diagram modal, navigation drawer or search palette owns
+      // the keyboard: arrows must not move the lesson behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (event.key === "ArrowRight") goToStep(stepIndex + 1);
       if (event.key === "ArrowLeft") goToStep(stepIndex - 1);
     }
     window.addEventListener("keydown", onKeyDown);
     return function () { window.removeEventListener("keydown", onKeyDown); };
   }, [stepIndex, steps.length]);
+  useEffect(function () {
+    function onReset() {
+      setStepIndex(0);
+      setShowSolution(false);
+      if (bodyRef.current) bodyRef.current.scrollTo({ top: 0, behavior: "auto" });
+    }
+    window.addEventListener(QUIZ_RESET_EVENT, onReset);
+    return function () { window.removeEventListener(QUIZ_RESET_EVENT, onReset); };
+  }, []);
   function conceptStep(index) {
     const section = lesson.sections[index];
     const check = getInlineCheck(lesson.id, index);
@@ -57,28 +71,28 @@ export default function LessonCard({ lesson, progress, onNavigate, isFirst, isLa
     );
   }
   return (
-    <article id={"lesson-" + lesson.id} className="flex h-full min-h-0 flex-col overflow-hidden border-y border-brand/40 bg-card sm:rounded-card sm:border">
-      <div className="flex w-full shrink-0 items-start px-4 py-4 sm:px-5 lg:px-6 lg:py-5">
+    <article id={"lesson-" + lesson.id} className="flex min-h-0 flex-1 flex-col overflow-hidden border-y border-brand/40 bg-card sm:rounded-card sm:border">
+      <div className="flex w-full shrink-0 items-start px-3 py-2.5 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
         <div className="flex min-w-0 gap-4">
           <span className="mono flex h-7 w-9 shrink-0 items-center justify-center rounded-[5px] border border-brand bg-brand text-[11.5px] font-bold text-white">{String(lesson.id).padStart(2, "0")}</span>
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[16px] font-semibold leading-[1.35] text-white lg:text-[17px]">{lesson.title}</h1>
+              <h1 className="text-[15px] font-semibold leading-[1.3] text-white sm:text-[16px] lg:text-[17px]">{lesson.title}</h1>
               {done ? <span className="mono inline-flex items-center gap-1 rounded-[4px] border border-good/40 bg-good/10 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.1em] text-good"><Check size={10} /> done</span> : null}
             </span>
-            <span className="mt-1.5 block text-[13.5px] leading-[1.7] text-muted"><Prose text={lesson.tagline} /></span>
+            <span className="mt-1.5 hidden text-[13.5px] leading-[1.7] text-muted sm:block"><Prose text={lesson.tagline} /></span>
           </span>
         </div>
       </div>
       <div id={"lesson-body-" + lesson.id} className="anim-fade-in flex min-h-0 flex-1 flex-col border-t border-line bg-card">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col p-3 sm:p-5 lg:p-6">
-          <div className="mb-4 shrink-0">
-            <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-5 lg:p-6">
+          <div className="mb-2 shrink-0 sm:mb-4">
+            <div className="mb-1 flex items-center justify-between gap-3 sm:mb-2">
               <div className="mono text-[10px] uppercase tracking-[0.14em] text-muted">Step {stepIndex + 1} of {steps.length}: {step.label}</div>
               <div className="mono hidden text-[10px] text-muted sm:block">Left and right arrows to move</div>
             </div>
             <div className="flex gap-1" aria-label="Lesson steps">
-              {steps.map(function (item, index) { return <button key={item.id} type="button" title={item.label} aria-label={"Go to " + item.label} aria-current={index === stepIndex ? "step" : undefined} onClick={function () { goToStep(index); }} className={"h-1.5 min-w-0 flex-1 rounded-full transition-colors " + (index === stepIndex ? "bg-accent" : index < stepIndex ? "bg-good/60" : "bg-line hover:bg-muted/50")} />; })}
+              {steps.map(function (item, index) { return <button key={item.id} type="button" title={item.label} aria-label={"Go to " + item.label} aria-current={index === stepIndex ? "step" : undefined} onClick={function () { goToStep(index); }} className="group min-w-0 flex-1 py-2.5"><span className={"block h-1.5 rounded-full transition-colors " + (index === stepIndex ? "bg-accent" : index < stepIndex ? "bg-good/60" : "bg-line group-hover:bg-muted/50")} /></button>; })}
             </div>
           </div>
           <div ref={bodyRef} className="scrollbar-auto-hide min-h-0 flex-1 overflow-y-auto pr-1" tabIndex={0} aria-label="Lesson step content">
@@ -98,8 +112,17 @@ export default function LessonCard({ lesson, progress, onNavigate, isFirst, isLa
               <div className="bg-card p-1 sm:p-2">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="mono text-[11px] font-semibold uppercase tracking-[0.12em] text-white">Exercise</span><button type="button" onClick={function () { setShowSolution(!showSolution); }} aria-expanded={showSolution} className="mono text-[10px] uppercase tracking-wide text-accent hover:text-highlight">{showSolution ? "Hide solution" : "Reveal solution"}</button></div>
                 <p className="text-[14.5px] leading-[1.85] text-ink/90"><Prose text={exercise.prompt} /></p>
-                <p className="mt-2 text-[12.5px] leading-[1.75] text-muted">Write your version first. There is no in-browser compiler here, so check by revealing the compiler-verified solution and comparing.</p>
-                <CodeBlock code={exercise.starter} label="Starter" badge="tsc clean" className="mt-4" />
+                <p className="mt-2 text-[12.5px] leading-[1.75] text-muted">Code it here: Run executes the emitted JavaScript, Check type-checks with the real TypeScript compiler and runs the exercise assertions. Your code is saved on this device.</p>
+                <div className="mt-4">
+                  <Playground
+                    embedded
+                    initialCode={exercise.starter}
+                    initialLabel={"Lesson " + lesson.id + " exercise"}
+                    initialCheckLessonId={lesson.id}
+                    storageKey={"learnts.exercise." + lesson.id + ".v1"}
+                    exercise={exercise}
+                  />
+                </div>
                 {showSolution ? <div className="mt-5 border-t border-line pt-4"><CodeBlock code={exercise.solution} label="Solution" badge="tsc clean" /><p className="mt-3 text-[13px] leading-[1.8] text-muted"><Prose text={exercise.note} /></p></div> : null}
               </div>
             ) : null}
@@ -115,16 +138,10 @@ export default function LessonCard({ lesson, progress, onNavigate, isFirst, isLa
               </div>
             ) : null}
           </div>
-          <div className="mt-4 shrink-0 border-t border-line bg-card p-2">
-            <div className="mb-2 px-1">
-              <div className="mb-1.5 flex items-center justify-between gap-3"><span className="mono truncate text-[10px] uppercase tracking-wide text-muted">{step.label}</span><span className="mono shrink-0 text-[10px] text-muted">{stepIndex + 1}/{steps.length}: {stepIndex === steps.length - 1 ? "last step" : steps.length - stepIndex - 1 + " steps left"}</span></div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Lesson progress" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={stepIndex + 1}><div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: ((stepIndex + 1) / steps.length) * 100 + "%" }} /></div>
-            </div>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-              <button type="button" disabled={stepIndex === 0 && isFirst} onClick={function () { if (stepIndex > 0) goToStep(stepIndex - 1); else onNavigate("/lesson/" + (lesson.id - 1)); }} className="mono flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-md border border-line bg-card px-3 text-[10px] uppercase tracking-wide text-muted transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40"><ArrowLeft size={12} className="shrink-0" /><span className="truncate">{stepIndex > 0 ? "Back: " + steps[stepIndex - 1].label : "Previous lesson"}</span></button>
-              <span className="mono px-1 text-[10px] text-muted">{stepIndex + 1}/{steps.length}</span>
-              <button type="button" disabled={stepIndex === steps.length - 1 && isLast} onClick={function () { if (stepIndex < steps.length - 1) goToStep(stepIndex + 1); else onNavigate("/lesson/" + (lesson.id + 1)); }} className="btn btn-brand flex h-11 min-w-0 items-center justify-center gap-1.5 px-3 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"><span className="truncate">{stepIndex < steps.length - 1 ? "Next: " + steps[stepIndex + 1].label : "Next lesson"}</span><ArrowRight size={12} className="shrink-0" /></button>
-            </div>
+          <div className="mt-2 grid shrink-0 grid-cols-2 items-center gap-2 border-t border-line bg-card p-1.5 sm:mt-4 sm:grid-cols-[1fr_auto_1fr] sm:p-2">
+            <button type="button" disabled={stepIndex === 0 && !previousLesson} aria-label={stepIndex > 0 ? "Back to " + steps[stepIndex - 1].label : previousLesson ? "Back to Lesson " + previousLesson.id + ": " + previousLesson.title : "Back"} onClick={function () { if (stepIndex > 0) goToStep(stepIndex - 1); else if (previousLesson) onNavigate("/lesson/" + previousLesson.id); }} className="mono flex h-9 min-w-0 items-center sm:h-11 justify-center gap-1.5 rounded-md border border-line bg-card px-3 text-[10px] uppercase tracking-wide text-muted transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40"><ArrowLeft size={12} className="shrink-0" /><span className="truncate">{stepIndex > 0 ? "Back: " + steps[stepIndex - 1].label : previousLesson ? "Back: Lesson " + previousLesson.id + " " + previousLesson.title : "Back"}</span></button>
+            <span className="mono hidden px-1 text-[10px] text-muted sm:block">{stepIndex + 1}/{steps.length}</span>
+            <button type="button" disabled={stepIndex === steps.length - 1 && !nextLesson} aria-label={stepIndex < steps.length - 1 ? "Next: " + steps[stepIndex + 1].label : nextLesson ? "Next: Lesson " + nextLesson.id + ": " + nextLesson.title : "Next"} onClick={function () { if (stepIndex < steps.length - 1) goToStep(stepIndex + 1); else if (nextLesson) onNavigate("/lesson/" + nextLesson.id); }} className="btn btn-brand flex h-9 min-w-0 items-center sm:h-11 justify-center gap-1.5 px-3 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"><span className="truncate">{stepIndex < steps.length - 1 ? "Next: " + steps[stepIndex + 1].label : nextLesson ? "Next: Lesson " + nextLesson.id + " " + nextLesson.title : "Next"}</span><ArrowRight size={12} className="shrink-0" /></button>
           </div>
         </div>
       </div>

@@ -12,6 +12,7 @@ import { getLesson } from "./data/lessons.js";
 import { clearLearningLoop } from "./lib/learningLoop.js";
 import { clearQuizStorage, QUIZ_RESET_EVENT } from "./lib/quizStorage.js";
 import { navigate, routeKey, useRoute } from "./lib/router.js";
+import { installScrollbarAutoHide } from "./lib/scrollbarAutoHide.js";
 import { useProgress } from "./lib/useProgress.js";
 
 const TITLES = {
@@ -65,6 +66,11 @@ export default function App() {
   );
 
   useEffect(function () {
+    if (typeof window === "undefined" || typeof document === "undefined") return undefined;
+    return installScrollbarAutoHide(document, window);
+  }, []);
+
+  useEffect(function () {
     if (typeof window === "undefined") return undefined;
     function onKeyDown(event) {
       if ((event.ctrlKey || event.metaKey) && (event.key === "k" || event.key === "K")) {
@@ -86,11 +92,24 @@ export default function App() {
   }, []);
 
   function resetAll() {
+    if (typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        "Reset all progress, quiz answers, saved models, reviews, lesson steps and exercise code? This cannot be undone."
+      );
+      if (!confirmed) return;
+    }
     progress.reset();
     if (typeof window !== "undefined") {
       clearQuizStorage(window.localStorage);
       clearLearningLoop(window.localStorage);
       window.localStorage.removeItem("learnts.lesson-step.v1");
+      Object.keys(window.localStorage)
+        .filter(function (key) {
+          return key.indexOf("learnts.exercise.") === 0;
+        })
+        .forEach(function (key) {
+          window.localStorage.removeItem(key);
+        });
       window.dispatchEvent(new Event(QUIZ_RESET_EVENT));
     }
   }
@@ -152,11 +171,11 @@ export default function App() {
         onResetAll={resetAll}
       />
 
-      <div className={"lg:ml-[260px]" + (route.path === "/lesson" || route.path === "/lessons" ? " h-[calc(100dvh-3.5rem)] lg:h-dvh" : "")}>
+      <div className={"lg:ml-[260px]" + (route.path === "/lesson" || route.path === "/lessons" ? " h-[calc(100dvh-2.75rem)] lg:h-dvh" : "")}>
         <main
           id="main"
           tabIndex={-1}
-          className={"mx-auto h-full max-w-[860px] focus:outline-none " + (route.path === "/lesson" || route.path === "/lessons" ? "px-0 py-3 sm:px-4 sm:py-6 lg:px-10 lg:py-12" : "main-gutter py-8 lg:py-12")}
+          className={"mx-auto h-full max-w-[860px] focus:outline-none " + (route.path === "/lesson" || route.path === "/lessons" ? "px-0 py-2 sm:px-4 sm:py-6 lg:px-10 lg:py-12" : "main-gutter py-8 lg:py-12")}
         >
           {page()}
           {route.path === "/" ? <Footer /> : null}

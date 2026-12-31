@@ -2,6 +2,7 @@
 // review queue. Pure helpers first, storage second, mirroring quizStorage.
 
 export const LEARNING_LOOP_STORAGE_KEY = "learnts.learning-loop.v1";
+export const LEARNING_LOOP_EVENT = "learnts:learning-loop-changed";
 export const REVIEW_INTERVAL_DAYS = [1, 3, 7, 14, 30];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -72,13 +73,20 @@ export function readLearningLoop(storage) {
   }
 }
 
-export function writeLearningLoop(storage, state) {
+export function writeLearningLoop(storage, state, origin) {
   try {
     storage.setItem(LEARNING_LOOP_STORAGE_KEY, serializeLearningLoop(state));
-    return true;
   } catch (err) {
     return false;
   }
+  // Notify mounted surfaces (Overview due count, review queue) so stored
+  // reviews and what is rendered never drift apart within a session.
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(
+      new CustomEvent(LEARNING_LOOP_EVENT, { detail: { origin: origin || null } })
+    );
+  }
+  return true;
 }
 
 export function clearLearningLoop(storage) {
@@ -139,10 +147,24 @@ export function dueReviews(state, now) {
     });
 }
 
+export function removeReview(state, reviewId) {
+  return {
+    models: state.models,
+    reviews: state.reviews.filter(function (item) {
+      return item.id !== reviewId;
+    }),
+  };
+}
+
 export function saveModel(state, lessonId, text) {
   const models = { ...state.models };
   const trimmed = text.trim();
-  if (trimmed) models[String(lessonId)] = trimmed;
-  else delete models[String(lessonId)];
-  return { models, reviews: state.reviews };
+  if (trimmed) {
+    models[String(lessonId)] = trimmed;
+    return { models, reviews: state.reviews };
+  }
+  // Deleting a model also deletes its recall review: there is nothing
+  // left to retrieve.
+  delete models[String(lessonId)];
+  return removeReview({ models, reviews: state.reviews }, "model:" + lessonId);
 }

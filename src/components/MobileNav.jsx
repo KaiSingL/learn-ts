@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Check, Menu, Search, X } from "lucide-react";
 import TsBadge from "./TsBadge.jsx";
 import { LESSONS } from "../data/lessons.js";
@@ -7,20 +7,34 @@ import { countDone } from "../lib/progress.js";
 import { navigate } from "../lib/router.js";
 import { Kbd } from "./Kbd.jsx";
 import { ProgressBar } from "./PageHeader.jsx";
+import { restoreFocus, trapTabKey } from "../lib/modalFocus.js";
 
 export default function MobileNav({ open, onOpen, onClose, route, progress, onOpenPalette, onResetAll }) {
+  const dialogRef = useRef(null);
+  const closeRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  const previouslyFocusedRef = useRef(null);
+
   useEffect(
     function () {
       if (!open || typeof document === "undefined") return undefined;
+      previouslyFocusedRef.current = menuButtonRef.current || document.activeElement;
       const previous = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+      const timer = window.setTimeout(function () {
+        if (closeRef.current) closeRef.current.focus();
+      }, 10);
       function onKey(event) {
         if (event.key === "Escape") onClose();
+        trapTabKey(event, dialogRef.current);
       }
       window.addEventListener("keydown", onKey);
       return function () {
+        window.clearTimeout(timer);
         document.body.style.overflow = previous;
         window.removeEventListener("keydown", onKey);
+        restoreFocus(previouslyFocusedRef.current);
+        previouslyFocusedRef.current = null;
       };
     },
     [open, onClose]
@@ -39,7 +53,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
   return (
     <>
       <header
-        className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-ground px-4 lg:hidden"
+        className="sticky top-0 z-30 flex h-11 items-center justify-between border-b border-line bg-ground px-3 lg:hidden"
         style={{ paddingTop: "var(--safe-top)" }}
       >
         <a href="#/" className="flex items-center gap-2.5" aria-label="Learn TS home">
@@ -56,6 +70,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
             <Search size={15} />
           </button>
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={onOpen}
             aria-label="Open navigation menu"
@@ -69,6 +84,7 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
 
       {open ? (
         <div
+          ref={dialogRef}
           className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
           aria-modal="true"
@@ -84,12 +100,13 @@ export default function MobileNav({ open, onOpen, onClose, route, progress, onOp
             className="anim-slide-in-left scrollbar-auto-hide relative flex h-full w-[min(320px,88vw)] flex-col overflow-y-auto border-r border-line bg-ground pb-10"
             style={{ paddingTop: "var(--safe-top)" }}
           >
-            <div className="flex h-14 items-center justify-between border-b border-line px-4">
+            <div className="flex h-11 items-center justify-between border-b border-line px-3">
               <div className="flex items-center gap-2.5">
                 <TsBadge className="h-6 w-6" />
                 <span className="text-[15px] font-bold tracking-tight text-white">Learn TS</span>
               </div>
               <button
+                ref={closeRef}
                 type="button"
                 onClick={onClose}
                 className="btn h-9 w-9"

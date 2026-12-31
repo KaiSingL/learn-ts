@@ -1,6 +1,6 @@
 # Learn TS - TypeScript Without the Any
 
-A self-contained, 14-lesson TypeScript course site with mystery-first focused lesson steps, everyday usage previews, inline checks, exercises, Mermaid diagrams, a saved-model step, and spaced review at 1, 3, 7, 14, and 30 days built with Bun, Vite, React 18, and Tailwind
+A self-contained, 14-lesson TypeScript course site with mystery-first focused lesson steps, everyday usage previews, inline checks, embedded exercise playgrounds with real in-browser Run and Check, Mermaid diagrams, a saved-model step, and spaced review at 1, 3, 7, 14, and 30 days built with Bun, Vite, React 18, and Tailwind
 CSS. Every TypeScript sample and type-challenge solution in the course is verified against the real
 TypeScript compiler (`tsc`).
 
@@ -36,5 +36,5 @@ must produce their exact expected `TSxxxx` diagnostic code.
 - `src/data/tsconfig.js`: strict compiler flags reference table and recommended `tsconfig.json`.
 - `src/data/cheatsheet.js`: filterable syntax reference across all 14 lessons.
 - `src/components/`: page views (`Overview`, `Lessons`, `LessonCard`, `Challenges`, `Tsconfig`,
-  `Cheatsheet`, `SearchPalette`, `Sidebar`, `MobileNav`, `CodeBlock`, `Quiz`, `TsBadge`, `Footer`).
-- `tests/`: Bun test suite (`compiler.test.js`, `content.test.js`, `smoke.test.jsx`).
+  `Cheatsheet`, `SearchPalette`, `Sidebar`, `MobileNav`, `CodeBlock`, `Quiz`, `Playground`, `TypeDiagram`, `LearningLoop`, `TsBadge`, `Footer`).
+- `tests/`: Bun test suite (`compiler.test.js`, `content.test.js`, `smoke.test.jsx`, `learningLoop.test.js`).

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { QUIZ_RESET_EVENT, readQuizStorage, writeQuizStorage } from "../lib/quizStorage.js";
 import { Prose } from "../lib/prose.jsx";
-import { shuffleQuizItems } from "../lib/quizShuffle.js";
+import { migrateQuizPicks, shuffleQuizItems } from "../lib/quizShuffle.js";
 import CodeBlock from "./CodeBlock.jsx";
 
 export default function Quiz({ items: sourceItems, id, label = "Check your model", onAnswer }) {
@@ -12,15 +12,31 @@ export default function Quiz({ items: sourceItems, id, label = "Check your model
     },
     [sourceItems, id, label]
   );
-  // Shuffled positions get a new storage namespace, so picks saved against
-  // the old unshuffled order are migrated away instead of pointing at the
-  // wrong choice.
+  // Shuffled positions get a new storage namespace. Picks saved against
+  // the old unshuffled order migrate by choice text (old index -> text ->
+  // new index) instead of being dropped or pointing at the wrong choice.
   const storageId = id ? id + "-shuffled-v1" : id;
   const [picked, setPicked] = useState(function () {
     if (!id || typeof window === "undefined") return {};
     const stored = readQuizStorage(window.localStorage);
-    return stored[storageId] || {};
+    if (stored[storageId]) return stored[storageId];
+    return migrateQuizPicks(sourceItems, items, stored[id] || {});
   });
+
+  useEffect(
+    function () {
+      if (!id || typeof window === "undefined") return;
+      const stored = readQuizStorage(window.localStorage);
+      if (!stored[storageId] && stored[id] && Object.keys(picked).length > 0) {
+        stored[storageId] = picked;
+        delete stored[id];
+        writeQuizStorage(window.localStorage, stored);
+      }
+    },
+    // Persist the one-time migration on mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   useEffect(
     function () {
@@ -109,7 +125,7 @@ export default function Quiz({ items: sourceItems, id, label = "Check your model
                   } else if (revealed && isPicked) {
                     tone = "border-danger/60 bg-danger/10 text-danger";
                   } else if (revealed) {
-                    tone = "border-line/60 bg-card2/50 text-faint";
+                    tone = "border-line/60 bg-card2/50 text-muted";
                   }
 
                   return (

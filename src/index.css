@@ -9,7 +9,7 @@
   --line: #26262b;
   --ink: #eaeaea;
   --muted: #9a9aa0;
-  --faint: #6c6c73;
+  --faint: #82828b;
   --brand: #3178c6;
   --accent: #64b0ff;
   --highlight: #7cc4ff;
@@ -56,10 +56,13 @@
     color: #ffffff;
   }
 
-  html:hover, body:hover { scrollbar-color: rgb(113 113 122 / 0.65) transparent; }
+  /* Root scrollbar: active scrolling only, never window hover. The
+     scrollbar-active class is added by installScrollbarAutoHide and
+     removed after an idle timeout. */
+  html.scrollbar-active { scrollbar-color: rgb(113 113 122 / 0.65) transparent; }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
-  html:hover::-webkit-scrollbar-thumb, body:hover::-webkit-scrollbar-thumb { background: rgb(113 113 122 / 0.65); }
+  html.scrollbar-active::-webkit-scrollbar-thumb { background: rgb(113 113 122 / 0.65); }
   ::-webkit-scrollbar-track { background: transparent; }
 
   button,
@@ -227,6 +230,7 @@ p, li { line-height: 1.8; }
   scrollbar-color: transparent transparent;
 }
 .scrollbar-auto-hide:hover, .scrollbar-auto-hide:focus-within, .scrollbar-auto-hide:active,
+.scrollbar-auto-hide.scrollbar-active, textarea.scrollbar-active,
 textarea:hover, textarea:focus, textarea:active {
   scrollbar-color: rgb(113 113 122 / 0.65) transparent;
 }
@@ -237,6 +241,8 @@ textarea:hover, textarea:focus, textarea:active {
 .scrollbar-auto-hide:hover::-webkit-scrollbar-thumb,
 .scrollbar-auto-hide:focus-within::-webkit-scrollbar-thumb,
 .scrollbar-auto-hide:active::-webkit-scrollbar-thumb,
+.scrollbar-auto-hide.scrollbar-active::-webkit-scrollbar-thumb,
+textarea.scrollbar-active::-webkit-scrollbar-thumb,
 textarea:hover::-webkit-scrollbar-thumb, textarea:focus::-webkit-scrollbar-thumb {
   background: rgb(113 113 122 / 0.65);
 }

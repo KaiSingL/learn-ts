@@ -20,10 +20,13 @@ Working guide for maintaining and extending the Learn TS course site.
   - `progress.js` & `useProgress.js`: localStorage lesson completion state (`learnts.progress.v1`).
   - `quizStorage.js`: localStorage persistence for quiz answers (`learnts.quiz.v1`).
   - `prose.jsx`: renders inline backtick code spans inside prose strings.
-  - `learningLoop.js`: saved models and spaced review queue (`learnts.learning-loop.v1`, 1/3/7/14/30 days).
-  - `quizShuffle.js`: deterministic quiz choice shuffling.
+  - `learningLoop.js`: saved models and spaced review queue (`learnts.learning-loop.v1`, 1/3/7/14/30 days), with a change event so Overview due counts and the review queue stay reactive.
+  - `quizShuffle.js`: deterministic quiz choice shuffling and old-index to text to new-index pick migration.
+  - `scrollbarAutoHide.js`: active-input scrollbar reveal (root plus every auto-hide area, idle timeout, never window hover).
+  - `modalFocus.js`: shared focus trap and focus restore for dialogs.
+  - `typescriptPlayground.js`: real TypeScript compiler loaded once from CDN for embedded exercise Run (transpile plus sandboxed iframe execution) and Check (ts.Program with official lib files, strict options, exercise assertions).
   - `highlight.jsx`: lightweight TypeScript and JSON syntax highlighter.
-- `src/components/`: `Overview`, `Lessons`, `LessonCard`, `Challenges`, `Tsconfig`, `Cheatsheet`, `SearchPalette`, `Sidebar`, `MobileNav`, `CodeBlock`, `Quiz`, `Kbd`, `PageHeader`, `TsBadge`, `Footer`, `LearningLoop`, `TypeDiagram`.
+- `src/components/`: `Overview`, `Lessons`, `LessonCard`, `Challenges`, `Tsconfig`, `Cheatsheet`, `SearchPalette`, `Sidebar`, `MobileNav`, `CodeBlock`, `Quiz`, `Kbd`, `PageHeader`, `TsBadge`, `Footer`, `LearningLoop`, `TypeDiagram`, `Playground`.
 - `tests/`:
   - `compiler.test.js`: the real `tsc` compiler gate.
   - `content.test.js`: checks 14 lessons, 8 challenges, tsconfig/cheatsheet shape, valid quiz indices, handbook URLs, and absence of em dashes.
@@ -55,9 +58,14 @@ Working guide for maintaining and extending the Learn TS course site.
 
 - One lesson per page: sidebar and mobile menu switch lessons. Inside a lesson, show one focused step at a time in this order: Mystery, Usage first, one Concept per section (with its inline check and diagram when present), Exercise, Rules, Check, My model.
 - Keep the lesson title, segmented step progress, step content scroll area, and Back/Next navigation inside a fixed viewport. Only the step content scrolls. Footer appears on the home page only.
-- Usage first means everyday TypeScript the learner will meet, not implementation detail. Mystery, usage, exercise starter, and exercise solution samples are compiler-gated like lesson samples.
+- Usage first means everyday TypeScript the learner will meet, not implementation detail. Mystery, usage, exercise starter, exercise solution, and solution-plus-check assertions are compiler-gated like lesson samples. Exercise starters compile but must not pass Check.
+- The exercise step embeds the one `Playground` component (`embedded`, `initialCode`, `initialLabel`, `initialCheckLessonId`, `storageKey`): code is visible immediately, Run and Check happen in place, exercise code persists per lesson, and there is no separate editor, runner or checker. Check is truthful: real tsc diagnostics plus runtime assertions, never a fake pass. If the compiler CDN cannot load, Run and Check report that and can retry.
 - Wrong answers and saved models schedule spaced review at 1, 3, 7, 14, and 30 days. Overview surfaces due review as the next two minutes. Reset clears progress, quiz answers, models, reviews, and saved lesson steps.
-- Quiz choices shuffle deterministically per question. Stored picks use a shuffled storage namespace so old unshuffled picks do not point at the wrong choice.
+- Quiz choices shuffle deterministically per question. Stored picks migrate from the old unshuffled namespace by choice text to the shuffled index.
 - Every diagram is Mermaid source in `src/data/diagrams.js`, rendered by Pele from CDN with the Mermaid source as fallback. Enlarged diagrams use a body portal, stay centered, and support zoom buttons, keyboard zoom, Escape, and wheel zoom. Do not hand-draw diagram boxes in JSX.
-- Hide scrollbars when idle in every scrollable area, including sidebar, mobile drawer, search results, lesson body, diagram areas, code overflow, and textareas. Reveal on hover, focus within, or active use.
+- Hide scrollbars when idle in every scrollable area, including sidebar, mobile drawer, search results, lesson body, diagram areas, code overflow, and textareas. Nested areas reveal on hover, focus within, or active use. The root scrollbar reveals only on active wheel, touch, keyboard or scroll input with an idle timeout, never on window hover.
+- Arrow-key step navigation ignores typing and any open modal, drawer or search palette. Dialogs trap Tab and restore focus to their opener. Diagram zoom grows the scroll extents so enlarged edges stay reachable, and the Mermaid source fallback also shows in the enlarged view.
+- Progress stays to one line plus the clickable step segments. Back and Next name their destination, including the destination lesson at a lesson boundary. Reset asks for confirmation and resets the live lesson step and exercise code as well as stored state.
+- Saving an unchanged model does not reschedule its review. Clearing a model and saving deletes the model and its recall review.
 - Flatten nested lesson blocks to the same card background, keep text selection continuous across inline code, wrap long quiz choices, and use full mobile width for the lesson card.
+- Mobile chrome budget: the lesson fills the viewport height, the top bar is h-11, the bottom Back/Next bar is h-9 with the centre count hidden, and duplicate labels (course progress line, lesson tagline) hide on small screens so most of the viewport is content. Segment hit areas stay tappable even though the visible bar is thin.

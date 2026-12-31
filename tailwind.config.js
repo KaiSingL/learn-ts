@@ -13,7 +13,7 @@ export default {
         line: "#26262B",
         ink: "#EAEAEA",
         muted: "#9A9AA0",
-        faint: "#6C6C73",
+        faint: "#82828B",
         brand: "#3178C6",
         accent: "#64B0FF",
         highlight: "#7CC4FF",

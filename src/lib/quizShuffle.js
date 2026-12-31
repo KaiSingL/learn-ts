@@ -40,3 +40,35 @@ export function shuffleQuizItems(items, seedText) {
     };
   });
 }
+
+// Migrate picks stored against the old unshuffled order: old index -> the
+// choice text it pointed at -> that text's index in the shuffled order.
+// Duplicate choice texts match by occurrence so identical labels do not
+// collapse onto the first copy.
+export function migrateQuizPicks(sourceItems, shuffledItems, oldPicks) {
+  const migrated = {};
+  if (!oldPicks || typeof oldPicks !== "object") return migrated;
+  Object.keys(oldPicks).forEach(function (key) {
+    const questionIndex = Number(key);
+    const oldChoiceIndex = oldPicks[key];
+    const source = sourceItems[questionIndex];
+    const shuffled = shuffledItems[questionIndex];
+    if (!source || !shuffled) return;
+    if (!Number.isInteger(oldChoiceIndex) || oldChoiceIndex < 0 || oldChoiceIndex >= source.choices.length) return;
+    const text = source.choices[oldChoiceIndex];
+    let occurrence = 0;
+    for (let i = 0; i < oldChoiceIndex; i += 1) {
+      if (source.choices[i] === text) occurrence += 1;
+    }
+    let seen = 0;
+    for (let i = 0; i < shuffled.choices.length; i += 1) {
+      if (shuffled.choices[i] !== text) continue;
+      if (seen === occurrence) {
+        migrated[questionIndex] = i;
+        return;
+      }
+      seen += 1;
+    }
+  });
+  return migrated;
+}

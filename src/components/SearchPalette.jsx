@@ -5,6 +5,7 @@ import { CHEATSHEET } from "../data/cheatsheet.js";
 import { LESSONS } from "../data/lessons.js";
 import { TSCONFIG_FLAGS } from "../data/tsconfig.js";
 import { Kbd } from "./Kbd.jsx";
+import { restoreFocus, trapTabKey } from "../lib/modalFocus.js";
 
 const PAGES = [
   { title: "Overview", sub: "Course map, no-any promise, and compiler gate", path: "/" },
@@ -94,18 +95,28 @@ export default function SearchPalette({ open, onClose, onNavigate }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previouslyFocusedRef = useRef(null);
   const index = useMemo(buildIndex, []);
 
   useEffect(
     function () {
       if (!open) return undefined;
+      previouslyFocusedRef.current = document.activeElement;
       setQuery("");
       setActive(0);
       const timer = window.setTimeout(function () {
         if (inputRef.current) inputRef.current.focus();
       }, 10);
+      function onKeyDown(event) {
+        trapTabKey(event, dialogRef.current);
+      }
+      window.addEventListener("keydown", onKeyDown);
       return function () {
         window.clearTimeout(timer);
+        window.removeEventListener("keydown", onKeyDown);
+        restoreFocus(previouslyFocusedRef.current);
+        previouslyFocusedRef.current = null;
       };
     },
     [open]
@@ -188,6 +199,7 @@ export default function SearchPalette({ open, onClose, onNavigate }) {
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[60]"
       role="dialog"
       aria-modal="true"

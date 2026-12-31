@@ -7,7 +7,7 @@ export function Prose({ text }) {
       return (
         <code
           key={index}
-          className="mono rounded-[3px] bg-line/50 text-[0.9em] text-highlight box-decoration-clone"
+          className="mono rounded-[3px] bg-line/50 px-0 text-[0.9em] text-highlight box-decoration-clone selection:bg-brand selection:text-white"
         >
           {part.slice(1, -1)}
         </code>

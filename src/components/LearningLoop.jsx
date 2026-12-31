@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { getMystery } from "../data/mysteries.js";
 import {
+  LEARNING_LOOP_EVENT,
   dueReviews,
   gradeReview,
   readLearningLoop,
@@ -14,10 +15,12 @@ import { ArrowRight } from "lucide-react";
 import { Prose } from "../lib/prose.jsx";
 import Quiz from "./Quiz.jsx";
 
-function updateLoop(updater) {
-  if (typeof window === "undefined") return;
+function updateLoop(updater, origin) {
+  if (typeof window === "undefined") return null;
   const current = readLearningLoop(window.localStorage);
-  writeLearningLoop(window.localStorage, updater(current));
+  const next = updater(current);
+  if (next !== current) writeLearningLoop(window.localStorage, next, origin);
+  return next;
 }
 
 export function scheduleWrongAnswer(lessonId, quizId, item) {
@@ -57,17 +60,21 @@ export function MysteryPrediction({ lesson }) {
 }
 
 export function MyModel({ lesson }) {
-  const [text, setText] = useState(function () {
+  const [savedText, setSavedText] = useState(function () {
     if (typeof window === "undefined") return "";
     return readLearningLoop(window.localStorage).models[String(lesson.id)] || "";
   });
-  const [saved, setSaved] = useState(false);
+  const [text, setText] = useState(savedText);
+  const [status, setStatus] = useState(null);
+  const textareaId = useId();
 
   useEffect(
     function () {
       function reread() {
-        setText(readLearningLoop(window.localStorage).models[String(lesson.id)] || "");
-        setSaved(false);
+        const stored = readLearningLoop(window.localStorage).models[String(lesson.id)] || "";
+        setSavedText(stored);
+        setText(stored);
+        setStatus(null);
       }
       window.addEventListener(QUIZ_RESET_EVENT, reread);
       return function () {
@@ -77,22 +84,33 @@ export function MyModel({ lesson }) {
     [lesson.id]
   );
 
+  const trimmed = text.trim();
+  const unchanged = trimmed === savedText.trim();
+  const deleting = trimmed === "" && savedText.trim() !== "";
+
   function save() {
-    const model = text.trim();
-    updateLoop(function (state) {
-      let next = saveModel(state, lesson.id, model);
-      if (model) {
-        next = scheduleReview(next, {
-          id: "model:" + lesson.id,
-          lessonId: lesson.id,
-          kind: "model",
-          prompt: "Explain Lesson " + lesson.id + ", " + lesson.title + ", in your own model.",
-          answer: model,
-        });
-      }
-      return next;
-    });
-    setSaved(true);
+    if (unchanged) return;
+    updateLoop(
+      function (state) {
+        const existing = state.models[String(lesson.id)] || "";
+        if (trimmed === existing.trim()) return state;
+        let next = saveModel(state, lesson.id, trimmed);
+        if (trimmed) {
+          next = scheduleReview(next, {
+            id: "model:" + lesson.id,
+            lessonId: lesson.id,
+            kind: "model",
+            prompt: "Explain Lesson " + lesson.id + ", " + lesson.title + ", in your own model.",
+            answer: trimmed,
+          });
+        }
+        return next;
+      },
+      "my-model"
+    );
+    setSavedText(trimmed);
+    setText(trimmed);
+    setStatus(deleting ? "Deleted. Its recall review is removed too." : "Saved. Recall tomorrow");
   }
 
   return (
@@ -102,23 +120,30 @@ export function MyModel({ lesson }) {
       </div>
       <p className="mb-3 text-[12.5px] leading-[1.75] text-ink/85">
         In one or two lines: how does this part of the type system work, and why is it designed this way? Saving
-        schedules a recall check for tomorrow.
+        schedules a recall check for tomorrow. Clearing the text and saving deletes the model and its review.
       </p>
+      <label htmlFor={textareaId} className="mono mb-2 block text-[10px] uppercase tracking-[0.14em] text-muted">
+        My model for Lesson {lesson.id}: {lesson.title}
+      </label>
       <textarea
+        id={textareaId}
         value={text}
         onChange={function (event) {
           setText(event.target.value);
-          setSaved(false);
+          setStatus(null);
         }}
         rows={3}
         placeholder="My model: ..."
         className="w-full resize-y rounded-md border border-line bg-card px-3 py-2 text-[13px] leading-[1.8] text-ink outline-none placeholder:text-muted focus:border-accent/50"
       />
-      <div className="mt-2 flex items-center gap-3">
-        <button type="button" onClick={save} disabled={!text.trim()} className="btn h-8 px-3 disabled:opacity-40">
-          Save my model
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={save} disabled={unchanged} className="btn h-8 px-3 disabled:opacity-40">
+          {deleting ? "Delete saved model" : "Save my model"}
         </button>
-        {saved ? <span className="mono text-[10px] text-good">Saved. Recall tomorrow</span> : null}
+        {status ? <span className="mono text-[10px] text-good">{status}</span> : null}
+        {!status && unchanged && savedText ? (
+          <span className="mono text-[10px] text-muted">Saved model unchanged, review not rescheduled</span>
+        ) : null}
       </div>
     </div>
   );
@@ -130,25 +155,52 @@ export function ReviewQueue() {
     return readLearningLoop(window.localStorage);
   });
   const [revealed, setRevealed] = useState({});
+  const [now, setNow] = useState(function () {
+    return Date.now();
+  });
 
   useEffect(function () {
     function reread() {
       setState(readLearningLoop(window.localStorage));
       setRevealed({});
+      setNow(Date.now());
+    }
+    function onLoopChanged(event) {
+      if (event.detail && event.detail.origin === "review-queue") return;
+      reread();
+    }
+    function onStorage(event) {
+      if (!event.key || event.key === "learnts.learning-loop.v1") reread();
     }
     window.addEventListener(QUIZ_RESET_EVENT, reread);
+    window.addEventListener(LEARNING_LOOP_EVENT, onLoopChanged);
+    window.addEventListener("storage", onStorage);
+    const timer = window.setInterval(function () {
+      setNow(Date.now());
+    }, 60000);
     return function () {
       window.removeEventListener(QUIZ_RESET_EVENT, reread);
+      window.removeEventListener(LEARNING_LOOP_EVENT, onLoopChanged);
+      window.removeEventListener("storage", onStorage);
+      window.clearInterval(timer);
     };
   }, []);
 
-  const due = dueReviews(state);
+  const due = dueReviews(state, now);
   if (due.length === 0) return null;
 
   function grade(review, remembered) {
-    const next = gradeReview(state, review.id, remembered);
-    writeLearningLoop(window.localStorage, next);
+    // Grade from the latest stored state, not a render closure, so rapid
+    // grading cannot resurrect a review another surface already changed.
+    const next = gradeReview(readLearningLoop(window.localStorage), review.id, remembered);
+    writeLearningLoop(window.localStorage, next, "review-queue");
     setState(next);
+    setNow(Date.now());
+    setRevealed(function (current) {
+      const copy = { ...current };
+      delete copy[review.id];
+      return copy;
+    });
   }
 
   return (
