@@ -23,13 +23,12 @@ export default function Lessons({ route, progress, onNavigate }) {
 
   return (
     <div className="flex h-[calc(100dvh-3.75rem)] flex-col sm:h-[calc(100dvh-5.75rem)] lg:h-[calc(100dvh-6rem)]">
-      <div className="mono mb-2 hidden shrink-0 px-4 text-[10px] uppercase tracking-[0.14em] text-muted sm:block sm:px-1">
-        Lesson {lesson.id} of {LESSONS.length}: {done} completed, {LESSONS.length - done} to go
-      </div>
       <LessonCard
         key={lesson.id}
         lesson={lesson}
         progress={progress}
+        completedCount={done}
+        totalCount={LESSONS.length}
         onNavigate={onNavigate}
         previousLesson={index > 0 ? LESSONS[index - 1] : null}
         nextLesson={index < LESSONS.length - 1 ? LESSONS[index + 1] : null}

@@ -43,6 +43,12 @@ describe("app smoke tests", function () {
     expect(lessonHtml).toContain("Mystery first: predict before you read");
     expect(lessonHtml).toContain("Step 1 of");
     expect(lessonHtml).toContain("Next: Usage first");
+    // Course progress is merged into the title header: bar plus count,
+    // with lesson position and remaining count in the progressbar text.
+    expect(lessonHtml).toContain('role="progressbar"');
+    expect(lessonHtml).toContain('aria-valuetext="Lesson 13 of 14, 0 completed, 14 to go"');
+    expect(lessonHtml).toContain(">0/14<");
+    expect(lessonHtml).not.toContain("Lesson 13 of 14: 0 completed");
     expect(lessonHtml).not.toContain("Types are erased");
     expect(lessonHtml).not.toContain("Section 01");
 

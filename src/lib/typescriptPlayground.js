@@ -283,6 +283,13 @@ const REGEX_ALLOWED_KEYWORDS = new Set([
   "yield",
 ]);
 
+// Keywords whose parenthesised head is followed by a statement, so a
+// slash right after the closing ")" starts that statement and may be a
+// regex: `if (ready) /"/.test(label);` is not division. After any other
+// ")" a slash is division. (catch and switch heads are followed by a
+// block, so they are not listed.)
+const CONTROL_PAREN_KEYWORDS = new Set(["for", "if", "while", "with"]);
+
 // Previous tokens after which "{" opens an object literal (or a
 // destructuring pattern) rather than a block. The distinction decides
 // whether a slash after the matching "}" is division or a regex: after
@@ -405,6 +412,12 @@ function findForbiddenDirectivesWithLexer(text) {
   // { kind: "brace", ... } for every "{" including a template ${...}.
   const stack = [];
   let parenDepth = 0;
+  // One entry per open "(" or "[": true only for a control head such as
+  // if (...), whose closing paren is followed by a statement.
+  const parenStack = [];
+  // A control word after a dot is a property name (`box.if(...)`), not
+  // the keyword, so its closing paren is followed by division as usual.
+  let lastWordAfterDot = false;
   let braceDepth = 0;
   let asyncWasExpression = false;
   // Bodies of function and class expressions are values, so a slash
@@ -565,6 +578,7 @@ function findForbiddenDirectivesWithLexer(text) {
               && previousToken !== "import"
               && previousToken !== "export"
               && previousToken !== "default");
+      lastWordAfterDot = previousToken === "." || previousToken === "?.";
       if (word === "async") asyncWasExpression = expressionPosition;
       if ((word === "function" || word === "class") && expressionPosition) {
         pendingValueBodies.push({ kind: word, parenDepth, braceDepth });
@@ -632,10 +646,16 @@ function findForbiddenDirectivesWithLexer(text) {
       }
     } else if (token === "(" || token === "[") {
       parenDepth += 1;
+      parenStack.push(
+        token === "(" && CONTROL_PAREN_KEYWORDS.has(previousToken) && !lastWordAfterDot
+      );
       regexAllowed = true;
     } else if (token === ")" || token === "]") {
       if (parenDepth > 0) parenDepth -= 1;
-      regexAllowed = false;
+      // After a control head the next token starts a statement, where a
+      // slash is a regex; after any other closing bracket it is division.
+      regexAllowed = token === ")" && parenStack.pop() === true;
+      if (token === "]") parenStack.pop();
     } else if (token === "++" || token === "--" || token === ".") {
       regexAllowed = false;
     } else if (token === "?") {

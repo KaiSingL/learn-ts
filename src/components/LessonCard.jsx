@@ -8,11 +8,12 @@ import { Prose } from "../lib/prose.jsx";
 import { QUIZ_RESET_EVENT } from "../lib/quizStorage.js";
 import CodeBlock from "./CodeBlock.jsx";
 import { MyModel, MysteryPrediction, scheduleWrongAnswer } from "./LearningLoop.jsx";
+import { ProgressBar } from "./PageHeader.jsx";
 import Playground from "./Playground.jsx";
 import Quiz from "./Quiz.jsx";
 import TypeDiagram from "./TypeDiagram.jsx";
 const STEP_STORAGE_KEY = "learnts.lesson-step.v1";
-export default function LessonCard({ lesson, progress, onNavigate, previousLesson, nextLesson }) {
+export default function LessonCard({ lesson, progress, completedCount, totalCount, onNavigate, previousLesson, nextLesson }) {
   const [showSolution, setShowSolution] = useState(false);
   const bodyRef = useRef(null);
   const steps = [{ id: "mystery", label: "Mystery" }, { id: "usage", label: "Usage first" }]
@@ -72,17 +73,28 @@ export default function LessonCard({ lesson, progress, onNavigate, previousLesso
   }
   return (
     <article id={"lesson-" + lesson.id} className="flex min-h-0 flex-1 flex-col overflow-hidden border-y border-brand/40 bg-card sm:rounded-card sm:border">
-      <div className="flex w-full shrink-0 items-start px-3 py-2.5 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
-        <div className="flex min-w-0 gap-4">
-          <span className="mono flex h-7 w-9 shrink-0 items-center justify-center rounded-[5px] border border-brand bg-brand text-[11.5px] font-bold text-white">{String(lesson.id).padStart(2, "0")}</span>
+      <div className="flex w-full shrink-0 items-start justify-between gap-3 px-3 py-2.5 sm:px-5 sm:py-3 lg:px-6 lg:py-4">
+        <div className="flex min-w-0 gap-2 sm:gap-4">
+          <span className="mono hidden h-7 w-9 shrink-0 items-center justify-center rounded-[5px] border border-brand bg-brand text-[11.5px] font-bold text-white sm:flex">{String(lesson.id).padStart(2, "0")}</span>
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-2">
               <h1 className="text-[15px] font-semibold leading-[1.3] text-white sm:text-[16px] lg:text-[17px]">{lesson.title}</h1>
-              {done ? <span className="mono inline-flex items-center gap-1 rounded-[4px] border border-good/40 bg-good/10 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.1em] text-good"><Check size={10} /> done</span> : null}
+              {done ? <span className="mono hidden items-center gap-1 rounded-[4px] border border-good/40 bg-good/10 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.1em] text-good sm:inline-flex"><Check size={10} /> done</span> : null}
             </span>
             <span className="mt-1.5 hidden text-[13.5px] leading-[1.7] text-muted sm:block"><Prose text={lesson.tagline} /></span>
           </span>
         </div>
+        {totalCount ? (
+          <div className="flex w-[84px] shrink-0 items-center gap-2 self-center sm:w-[128px] lg:hidden">
+            <ProgressBar
+              value={completedCount}
+              total={totalCount}
+              label="Course progress"
+              valueText={"Lesson " + lesson.id + " of " + totalCount + ", " + completedCount + " completed, " + (totalCount - completedCount) + " to go"}
+            />
+            <span aria-hidden="true" className="mono shrink-0 text-[10px] leading-none text-muted">{completedCount}/{totalCount}</span>
+          </div>
+        ) : null}
       </div>
       <div id={"lesson-body-" + lesson.id} className="anim-fade-in flex min-h-0 flex-1 flex-col border-t border-line bg-card">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-5 lg:p-6">
@@ -138,9 +150,8 @@ export default function LessonCard({ lesson, progress, onNavigate, previousLesso
               </div>
             ) : null}
           </div>
-          <div className="lesson-bottom-bar mt-2 grid shrink-0 grid-cols-2 items-center gap-2 border-t border-line bg-card p-1.5 sm:mt-4 sm:grid-cols-[1fr_auto_1fr] sm:p-2">
+          <div className="lesson-bottom-bar mt-2 grid shrink-0 grid-cols-2 items-center gap-2 border-t border-line bg-card p-1.5 sm:mt-4 sm:p-2">
             <button type="button" disabled={stepIndex === 0 && !previousLesson} aria-label={stepIndex > 0 ? "Back to " + steps[stepIndex - 1].label : previousLesson ? "Back to Lesson " + previousLesson.id + ": " + previousLesson.title : "Back"} onClick={function () { if (stepIndex > 0) goToStep(stepIndex - 1); else if (previousLesson) onNavigate("/lesson/" + previousLesson.id); }} className="mono flex h-9 min-w-0 items-center sm:h-11 justify-center gap-1.5 rounded-md border border-line bg-card px-3 text-[10px] uppercase tracking-wide text-muted transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40"><ArrowLeft size={12} className="shrink-0" /><span className="truncate">{stepIndex > 0 ? "Back: " + steps[stepIndex - 1].label : previousLesson ? "Back: Lesson " + previousLesson.id + " " + previousLesson.title : "Back"}</span></button>
-            <span className="mono hidden px-1 text-[10px] text-muted sm:block">{stepIndex + 1}/{steps.length}</span>
             <button type="button" disabled={stepIndex === steps.length - 1 && !nextLesson} aria-label={stepIndex < steps.length - 1 ? "Next: " + steps[stepIndex + 1].label : nextLesson ? "Next: Lesson " + nextLesson.id + ": " + nextLesson.title : "Next"} onClick={function () { if (stepIndex < steps.length - 1) goToStep(stepIndex + 1); else if (nextLesson) onNavigate("/lesson/" + nextLesson.id); }} className="btn btn-brand flex h-9 min-w-0 items-center sm:h-11 justify-center gap-1.5 px-3 text-[10px] disabled:cursor-not-allowed disabled:opacity-40"><span className="truncate">{stepIndex < steps.length - 1 ? "Next: " + steps[stepIndex + 1].label : nextLesson ? "Next: Lesson " + nextLesson.id + " " + nextLesson.title : "Next"}</span><ArrowRight size={12} className="shrink-0" /></button>
           </div>
         </div>

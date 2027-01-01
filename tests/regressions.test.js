@@ -102,6 +102,12 @@ describe("re-review: checker-silencing directives cannot pass Check", function (
       "const label = `@ts-expect-error in a template`;",
       "const label = `outer ${`inner @ts-ignore`} text`;",
       "const label = `${total / count} // @ts-nocheck in template text`;",
+      // A regex starting the statement after a control head: the quote
+      // inside it must not open a string that exposes the directive text
+      // in the following string as a comment.
+      'if (ready) /"/.test(label); const note = "// @ts-ignore is just text";',
+      'while (ready) /"/.test(label); const note = "// @ts-nocheck is just text";',
+      'for (const item of items) /"/.test(item); const note = "// @ts-expect-error is just text";',
     ];
     for (const code of innocent) {
       expect(findForbiddenDirectives(code)).toEqual([]);
@@ -118,6 +124,22 @@ describe("re-review: checker-silencing directives cannot pass Check", function (
       { directive: "@ts-nocheck", line: 1 },
     ]);
     expect(findForbiddenDirectives(functionValue, ts)).toEqual([
+      { directive: "@ts-nocheck", line: 1 },
+    ]);
+    // The control-head regex allowance must not swallow a real comment,
+    // and a property named like a keyword is a call, so its slash divides.
+    const controlRegex = 'if (ready) /"/.test(label); // @ts-ignore';
+    expect(findForbiddenDirectives(controlRegex)).toEqual([
+      { directive: "@ts-ignore", line: 1 },
+    ]);
+    expect(findForbiddenDirectives(controlRegex, ts)).toEqual([
+      { directive: "@ts-ignore", line: 1 },
+    ]);
+    const propertyCall = "const ratio = box.if(ready) / 2; // @ts-nocheck";
+    expect(findForbiddenDirectives(propertyCall)).toEqual([
+      { directive: "@ts-nocheck", line: 1 },
+    ]);
+    expect(findForbiddenDirectives(propertyCall, ts)).toEqual([
       { directive: "@ts-nocheck", line: 1 },
     ]);
     const templateComment = "const label = `${/* @ts-ignore */ value}`;";
@@ -348,6 +370,33 @@ describe("re-review: stale results, shortcuts, focus, safe areas", function () {
     expect(card).toContain("lesson-bottom-bar");
     const app = readSource("src/App.jsx");
     expect(app).toContain("100dvh_-_2.75rem_-_var(--safe-top)");
+  });
+
+  test("course progress lives in the lesson title header, bottom bar is Back and Next only", function () {
+    const lessons = readSource("src/components/Lessons.jsx");
+    // No separate Lesson x of y row above the card.
+    expect(lessons).not.toContain("to go");
+    expect(lessons).toContain("completedCount={done}");
+    expect(lessons).toContain("totalCount={LESSONS.length}");
+    const card = readSource("src/components/LessonCard.jsx");
+    // Compact bar plus completed/total inside the title header, before the body.
+    expect(card.indexOf("<ProgressBar")).toBeGreaterThan(-1);
+    expect(card.indexOf("<ProgressBar")).toBeLessThan(card.indexOf("lesson-body-"));
+    expect(card).toContain('valueText={"Lesson " + lesson.id + " of " + totalCount');
+    expect(card).toContain("{completedCount}/{totalCount}");
+    // At lg the sidebar already carries progress, so the header copy hides;
+    // on mobile the number badge hides so the title keeps its width.
+    expect(card).toContain("sm:w-[128px] lg:hidden");
+    expect(card).toContain("hidden h-7 w-9");
+    // Segmented step progress stays at the top of the body.
+    expect(card).toContain('aria-label="Lesson steps"');
+    // Bottom bar carries no duplicate progress bar, label or centre count.
+    const bottom = card.slice(card.indexOf("lesson-bottom-bar"));
+    expect(bottom).not.toContain("ProgressBar");
+    expect(bottom).not.toContain("{stepIndex + 1}/{steps.length}");
+    expect(bottom).not.toContain("sm:grid-cols-[1fr_auto_1fr]");
+    expect(bottom).toContain("Back: ");
+    expect(bottom).toContain("Next: ");
   });
 
   test("root scrollbar only for actual root scroll", function () {

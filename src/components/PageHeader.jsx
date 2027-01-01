@@ -24,7 +24,7 @@ export function PageHeader({ eyebrow, title, subtitle, aside }) {
   );
 }
 
-export function ProgressBar({ value, total, label, className = "" }) {
+export function ProgressBar({ value, total, label, valueText, className = "" }) {
   const pct = total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
   return (
     <div
@@ -33,6 +33,7 @@ export function ProgressBar({ value, total, label, className = "" }) {
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={value}
+      aria-valuetext={valueText}
       aria-label={label || "Course progress"}
     >
       <div
